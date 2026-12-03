@@ -248,14 +248,12 @@ export function parseCsvContent(content: string): Partial<CANFrame>[] {
     let timestamp = 0;
     if (tsIdx !== -1 && rawCols[tsIdx]) {
       timestamp = parseFloat(rawCols[tsIdx]) || 0;
-      // If timestamp is in microseconds or milliseconds from epoch, handle relative scale
-      if (timestamp > 1000000000) {
+      // If timestamp is in microseconds (e.g. SavvyCAN GVRET logs where timestamp is 166064000)
+      if (timestamp > 100000 && timestamp < 1000000000) {
+        timestamp = timestamp / 1000000;
+      } else if (timestamp >= 1000000000) {
         // Epoch seconds or ms
         if (timestamp > 1000000000000) timestamp = timestamp / 1000;
-        // make relative if first frame
-        if (frames.length === 0) {
-          // keep as is
-        }
       }
     } else {
       timestamp = i * 0.01;
@@ -480,6 +478,41 @@ export function parseLogLines(content: string): Partial<CANFrame>[] {
         dlc,
         data,
         direction: dir
+      });
+      continue;
+    }
+
+    // Pattern 5: CRTD Log format (e.g. "166.064000 R11 0000021A FE 36 12 FE 69 05 07 AD")
+    const crtdMatch = line.match(/^([0-9.]+)\s+(?:R11|R29|T11|T29|[A-Za-z0-9_]+)\s+([0-9a-fA-F]+)\s+(.*)/i);
+    if (crtdMatch) {
+      const ts = parseFloat(crtdMatch[1]);
+      let id = crtdMatch[2];
+      if (!id.startsWith('0x') && !id.startsWith('0X')) id = '0x' + id.replace(/^0+/, '') || '0x0';
+      const data = parseHexBytes(crtdMatch[3]);
+      frames.push({
+        id,
+        timestamp: ts,
+        bus: 0,
+        dlc: data.length,
+        data,
+        direction: line.includes('T11') || line.includes('T29') ? 'TX' : 'RX'
+      });
+      continue;
+    }
+
+    // Pattern 6: CARBUS Analyzer tab-separated format (e.g. "46,016\t1\t0004\t45A\t8\t5A 04 00...")
+    const carbusMatch = line.match(/^([0-9]+)[,.]([0-9]+)\s+(\d+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+(\d+)\s+(.*)/);
+    if (carbusMatch) {
+      const ts = parseFloat(`${carbusMatch[1]}.${carbusMatch[2]}`);
+      const id = '0x' + carbusMatch[5].toUpperCase();
+      const data = parseHexBytes(carbusMatch[7]);
+      frames.push({
+        id,
+        timestamp: ts,
+        bus: 0,
+        dlc: data.length,
+        data,
+        direction: 'RX'
       });
       continue;
     }

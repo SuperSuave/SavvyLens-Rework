@@ -30,7 +30,7 @@ const INITIAL_CAN_TRIGGERS: CANMessageTrigger[] = [];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('sniffer');
-  const [frames, setFrames] = useState<CANFrame[]>([]);
+  const [frames, setFrames] = useState<CANFrame[]>(() => generateInitialCANFrames());
   const [connections, setConnections] = useState<ConnectionConfig[]>(INITIAL_CONNECTIONS);
   const [dbcMessages, setDbcMessages] = useState<DBCMessage[]>(INITIAL_DBC_MESSAGES);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -86,6 +86,14 @@ export default function App() {
 
   const framesRef = useRef(frames);
   framesRef.current = frames;
+
+  const filteredFramesRef = useRef<CANFrame[]>(frames);
+  const [filteredFrameCount, setFilteredFrameCount] = useState<number>(frames.length);
+
+  const handleFilteredFramesChange = useCallback((nextFiltered: CANFrame[]) => {
+    filteredFramesRef.current = nextFiltered;
+    setFilteredFrameCount(nextFiltered.length);
+  }, []);
 
   const autoArmRef = useRef(autoArm);
   autoArmRef.current = autoArm;
@@ -509,23 +517,27 @@ export default function App() {
     }
   };
 
-  const handleExportLogs = async () => {
-    const header = "Time Stamp,ID,Extended,Dir,Bus,LEN,D1,D2,D3,D4,D5,D6,D7,D8";
-    const rows = frames.map(f => {
+  const exportFramesToCsv = async (targetFrames: CANFrame[], scope: 'all' | 'filtered') => {
+    if (targetFrames.length === 0) {
+      showToast(scope === 'filtered' ? 'SavvyLens: No filtered frames to export' : 'SavvyLens: No frames to export');
+      return;
+    }
+
+    const maxBytes = Math.min(64, Math.max(8, ...targetFrames.map(f => f.data.length)));
+    const dataHeaders = Array.from({ length: maxBytes }, (_, i) => `D${i + 1}`);
+    const header = ['Time Stamp', 'ID', 'Extended', 'Dir', 'Bus', 'LEN', ...dataHeaders].join(',');
+
+    const rows = targetFrames.map(f => {
       const decId = f.decimalId || parseInt(f.id.replace('0x', ''), 16);
-      const isExtended = decId > 0x7FF;
+      const isExtended = decId > 0x7ff;
       const cleanId = f.id.replace('0x', '').toUpperCase();
       const dir = f.direction || 'RX';
       const bus = f.bus ?? 0;
       const dlc = f.dlc ?? f.data.length;
 
-      const dataBytes: string[] = [];
-      for (let i = 0; i < 8; i++) {
-        if (i < f.data.length) {
-          dataBytes.push(f.data[i].toString(16).toUpperCase().padStart(2, '0'));
-        } else {
-          dataBytes.push('');
-        }
+      const dataBytes: string[] = new Array(maxBytes);
+      for (let i = 0; i < maxBytes; i++) {
+        dataBytes[i] = i < f.data.length ? f.data[i].toString(16).toUpperCase().padStart(2, '0') : '';
       }
 
       return [
@@ -535,12 +547,12 @@ export default function App() {
         dir,
         bus,
         dlc,
-        ...dataBytes
+        ...dataBytes,
       ].join(',');
     });
 
-    const csvContent = [header, ...rows].join("\n");
-    const fileName = `savvylens_export_${Date.now()}.csv`;
+    const csvContent = [header, ...rows].join('\n');
+    const fileName = `savvylens_${scope}_${Date.now()}.csv`;
 
     if (Capacitor.isNativePlatform()) {
       try {
@@ -548,29 +560,42 @@ export default function App() {
           path: fileName,
           data: csvContent,
           directory: Directory.Documents,
-          encoding: 'utf8' as any
+          encoding: 'utf8' as any,
         });
         await Share.share({
-          title: 'SavvyLens CAN Trace Log (SavvyCAN Format)',
-          text: `Exported ${frames.length} CAN frames in SavvyCAN format`,
+          title: `SavvyLens CAN Trace Log (${scope === 'filtered' ? 'Filtered' : 'All'})`,
+          text: `Exported ${targetFrames.length.toLocaleString()} CAN frames in SavvyCAN format`,
           url: result.uri,
-          dialogTitle: 'Share or Save CAN Log'
+          dialogTitle: 'Share or Save CAN Log',
         });
-        showToast('SavvyLens: Exported SavvyCAN-compatible log');
+        showToast(
+          `SavvyLens: Exported ${targetFrames.length.toLocaleString()} ${scope === 'filtered' ? 'filtered ' : ''}frames`
+        );
       } catch (err) {
         console.error('Filesystem / Share error:', err);
         showToast('Error exporting file on mobile device');
       }
     } else {
-      const encodedUri = encodeURI("data:text/csv;charset=utf-8," + csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute("download", fileName);
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', fileName);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast('SavvyLens: Exported SavvyCAN-compatible trace log');
+      URL.revokeObjectURL(url);
+      showToast(
+        `SavvyLens: Exported ${targetFrames.length.toLocaleString()} ${scope === 'filtered' ? 'filtered ' : ''}CAN frames`
+      );
     }
+  };
+
+  const handleExportLogs = () => exportFramesToCsv(frames, 'all');
+
+  const handleExportFilteredLogs = (overrideFrames?: CANFrame[]) => {
+    const target = overrideFrames ?? filteredFramesRef.current;
+    return exportFramesToCsv(target, 'filtered');
   };
 
   const handleImportLogs = () => {
@@ -662,6 +687,8 @@ export default function App() {
         setIsCapturing={setIsCapturing}
         onOpenConnections={() => setIsConnModalOpen(true)}
         onExportLogs={handleExportLogs}
+        onExportFilteredLogs={() => handleExportFilteredLogs()}
+        filteredFrameCount={filteredFrameCount}
         onImportLogs={handleImportLogs}
         frameCount={frames.length}
         bufferLimit={bufferLimit}
@@ -735,6 +762,9 @@ export default function App() {
               playbackFrame={selectedPlaybackFrame}
               isPlaybackActive={isPlaybackActive}
               playbackTime={playbackTime}
+              onFilteredFramesChange={handleFilteredFramesChange}
+              onExportFilteredLogs={handleExportFilteredLogs}
+              onNotify={showToast}
             />
           )}
           {activeTab === 'playback' && (

@@ -1,10 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { 
   Search, Trash2, Filter, ArrowUpRight, ArrowDownLeft, 
   Shield, Eye, Zap, Bookmark as BookmarkIcon, Sparkles, SlidersHorizontal, 
   BrainCircuit, GitMerge, Clock, Activity, Info, ListFilter, Check, X,
   Radio, Gauge, Hash, RefreshCw, History, ChevronLeft, ChevronRight,
-  Pause, Play, Table as TableIcon, Layers, ArrowRight, Maximize2, Minimize2
+  Pause, Play, Table as TableIcon, Layers, ArrowRight, Maximize2, Minimize2,
+  PanelLeftOpen, PanelLeftClose, Repeat, Download
 } from 'lucide-react';
 import { CANFrame, DBCMessage, CANMessageTrigger } from '../types';
 import { 
@@ -16,6 +17,19 @@ import {
 } from '../utils/signalAnalysis';
 import { ValueCorrelationModal } from './ValueCorrelationModal';
 import { describeBitDifference } from '../utils/baselineAnalysis';
+import {
+  BehaviorFilterConfig,
+  FrameBehaviorAnnotation,
+  IdBehaviorSummary,
+  analyzeFrameBehaviors,
+  loadSavedFilterConfig,
+  saveFilterConfigToStorage,
+  normalizeCanIdKey,
+  appendFilterRule,
+  appendManualIgnoreByte,
+} from '../utils/canBehaviorFilter';
+import { FilterSidebarPanel, DiscoveredCanIdItem } from './FilterSidebarPanel';
+import { ByteContextMenu, ByteContextMenuState } from './ByteContextMenu';
 
 export interface SnifferIdRow {
   id: string;
@@ -36,6 +50,8 @@ export interface SnifferIdRow {
   ascii: string;
   isNewId?: boolean;
   frame: CANFrame;
+  latestAnnotation?: FrameBehaviorAnnotation;
+  behaviorSummary?: IdBehaviorSummary;
 }
 
 export interface MessageStateItem {
@@ -171,6 +187,9 @@ interface LiveSnifferViewProps {
   playbackFrame?: CANFrame | null;
   isPlaybackActive?: boolean;
   playbackTime?: number;
+  onFilteredFramesChange?: (filteredFrames: CANFrame[]) => void;
+  onExportFilteredLogs?: (filteredFrames: CANFrame[]) => void;
+  onNotify?: (message: string) => void;
 }
 
 type FilterMode = 'all' | 'changed' | 'diverged' | 'new_ids' | 'rx' | 'tx';
@@ -189,12 +208,21 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   onToggleCapture,
   playbackFrame,
   isPlaybackActive = false,
-  playbackTime
+  playbackTime,
+  onFilteredFramesChange,
+  onExportFilteredLogs,
+  onNotify,
 }) => {
   const [searchTerm, setSearchTerm] = useState(initialSearchTerm);
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [highlightChanges, setHighlightChanges] = useState(true);
+  const [isFilterSidebarOpen, setIsFilterSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1100 : true
+  );
+  const [behaviorConfig, setBehaviorConfig] = useState<BehaviorFilterConfig>(() => loadSavedFilterConfig());
+  const [byteContextMenu, setByteContextMenu] = useState<ByteContextMenuState | null>(null);
   const [selectedFrame, setSelectedFrame] = useState<CANFrame | null>(null);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('states');
   const [stateViewMode, setStateViewMode] = useState<'timeline' | 'table'>('timeline');
   const [isInspectorExpanded, setIsInspectorExpanded] = useState(false);
@@ -202,6 +230,41 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   const [isMappingTrigger, setIsMappingTrigger] = useState(false);
   const [mapByteChoice, setMapByteChoice] = useState<number>(1); // D1 - D8
   const [mapTriggerName, setMapTriggerName] = useState('');
+
+  // Persist behavior filter configuration automatically across sessions
+  useEffect(() => {
+    saveFilterConfigToStorage(behaviorConfig);
+  }, [behaviorConfig]);
+
+  const handleSelectFrame = useCallback((frame: CANFrame) => {
+    setSelectedFrame(frame);
+    setIsInspectorOpen(true);
+  }, []);
+
+  const handleCloseInspector = useCallback((e?: React.MouseEvent) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    setSelectedFrame(null);
+    setIsInspectorOpen(false);
+    setIsInspectorExpanded(false);
+  }, []);
+
+  // Keyboard shortcut: Esc key exits full window or closes inspector
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isInspectorExpanded) {
+          setIsInspectorExpanded(false);
+        } else if (isInspectorOpen) {
+          handleCloseInspector();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isInspectorExpanded, isInspectorOpen, handleCloseInspector]);
 
   // Performance Modes: 'trace' (Chronological virtualized stream - default) or 'sniffer' (Grouped by ID)
   const [viewMode, setViewMode] = useState<'trace' | 'sniffer'>('trace');
@@ -220,14 +283,18 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   const [containerHeight, setContainerHeight] = useState(600);
   const [autoScroll, setAutoScroll] = useState(true);
 
-  // Sync selected frame from playback scrubber
+  // Sync selected frame from playback scrubber only when playbackFrame actually changes
+  const lastPlaybackKeyRef = React.useRef<string>('');
   React.useEffect(() => {
     if (playbackFrame) {
-      if (!selectedFrame || selectedFrame.id !== playbackFrame.id || Math.abs(selectedFrame.timestamp - playbackFrame.timestamp) > 0.0001) {
+      const key = `${playbackFrame.id}-${playbackFrame.timestamp}`;
+      if (lastPlaybackKeyRef.current !== key) {
+        lastPlaybackKeyRef.current = key;
         setSelectedFrame(playbackFrame);
+        setIsInspectorOpen(true);
       }
     }
-  }, [playbackFrame, selectedFrame]);
+  }, [playbackFrame]);
 
   React.useEffect(() => {
     if (!tableContainerRef.current) return;
@@ -370,42 +437,176 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   // SavvyLens Multi-Search Tokenizer (Supports comma/space separated queries & D1-D8 bytes)
   const searchTokens = useMemo(() => parseSearchTokens(searchTerm), [searchTerm]);
 
-  // SavvyLens Enhanced Search & Filtering Engine with Smart Secondary Trace Sort
-  const filteredFrames = useMemo(() => {
-    // 1. Tag frames with original arrival order index
-    const indexed = frames.map((f, originalIndex) => ({ frame: f, originalIndex }));
+  // Single-pass O(N) Behavior Analysis Engine (Rules, Known-Change Notch, Cadence Shift, Repeat Burst)
+  const behaviorAnalysis = useMemo(
+    () => analyzeFrameBehaviors(frames, behaviorConfig),
+    [frames, behaviorConfig]
+  );
 
-    // 2. Filter by filterMode and multi-search query
-    const filtered = indexed.filter(({ frame }) => {
+  // Discovered CAN IDs for the sidebar checklist
+  const discoveredIds = useMemo<DiscoveredCanIdItem[]>(() => {
+    const map = new Map<string, DiscoveredCanIdItem>();
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i];
+      const idKey = normalizeCanIdKey(f.id);
+      const existing = map.get(idKey);
+      if (!existing) {
+        map.set(idKey, {
+          idKey,
+          displayId: f.id,
+          decimalId: f.decimalId,
+          name: f.name,
+          count: 1,
+        });
+      } else {
+        existing.count++;
+        if (f.name && !existing.name) existing.name = f.name;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.decimalId - b.decimalId);
+  }, [frames]);
+
+  // Right-click Byte Context Menu Handlers
+  const handleOpenByteContextMenu = useCallback(
+    (e: React.MouseEvent, frame: CANFrame, byteIndex: number, prevValue?: number) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setByteContextMenu({
+        x: e.clientX,
+        y: e.clientY,
+        canId: frame.id,
+        byteIndex,
+        currValue: frame.data[byteIndex] ?? 0,
+        prevValue: prevValue ?? frame.prevData?.[byteIndex],
+      });
+    },
+    []
+  );
+
+  const handleMuteTransition = useCallback(
+    (canId: string, byteOneBased: number, fromHex: string, toHex: string) => {
+      const rule = `${canId} D${byteOneBased}:${fromHex}->${toHex}`;
+      setBehaviorConfig(prev => ({
+        ...prev,
+        ruleText: appendFilterRule(prev.ruleText, rule),
+        ruleMode: 'exclude',
+      }));
+      onNotify?.(`Muted known transition: ${rule}`);
+    },
+    [onNotify]
+  );
+
+  const handleMuteExactValue = useCallback(
+    (canId: string, byteOneBased: number, valueHex: string) => {
+      const rule = `${canId} D${byteOneBased}:${valueHex}`;
+      setBehaviorConfig(prev => ({
+        ...prev,
+        ruleText: appendFilterRule(prev.ruleText, rule),
+        ruleMode: 'exclude',
+      }));
+      onNotify?.(`Muted value rule: ${rule}`);
+    },
+    [onNotify]
+  );
+
+  const handleIgnoreCounterByte = useCallback(
+    (canId: string, byteOneBased: number) => {
+      setBehaviorConfig(prev => ({
+        ...prev,
+        manualIgnoreMaskText: appendManualIgnoreByte(prev.manualIgnoreMaskText, canId, byteOneBased),
+      }));
+      onNotify?.(`Ignored ${canId} D${byteOneBased} as counter/CRC byte`);
+    },
+    [onNotify]
+  );
+
+  const handleShowTransitionsToValue = useCallback(
+    (valueHex: string) => {
+      const rule = `*->${valueHex}`;
+      setBehaviorConfig(prev => ({
+        ...prev,
+        ruleText: prev.ruleMode === 'include' ? appendFilterRule(prev.ruleText, rule) : rule,
+        ruleMode: 'include',
+      }));
+      setIsFilterSidebarOpen(true);
+      onNotify?.(`Showing all unmasked bytes transitioning ${rule}`);
+    },
+    [onNotify]
+  );
+
+  const handleIsolateCanId = useCallback(
+    (canId: string) => {
+      const key = normalizeCanIdKey(canId);
+      setBehaviorConfig(prev => ({
+        ...prev,
+        idSelectionMode: 'subset',
+        checkedIds: [key],
+        uncheckedIds: [],
+      }));
+      onNotify?.(`Isolated CAN ID ${canId}`);
+    },
+    [onNotify]
+  );
+
+  // Count of active advanced filters/detectors for the toolbar badge indicator
+  const activeSidebarFilterCount = useMemo(() => {
+    let count = 0;
+    if (behaviorConfig.ruleText.trim()) count++;
+    if (behaviorConfig.cadence.mode !== 'off') count++;
+    if (behaviorConfig.burst.mode !== 'off') count++;
+    if (behaviorConfig.manualIgnoreMaskText.trim()) count++;
+    if (behaviorConfig.idSelectionMode === 'subset' || behaviorConfig.uncheckedIds.length > 0) count++;
+    return count;
+  }, [behaviorConfig]);
+
+  // SavvyLens Enhanced Search & Filtering Engine with Smart Secondary Trace Sort
+  const filteredTraceEntries = useMemo(() => {
+    const entries: Array<{
+      frame: CANFrame;
+      annotation: FrameBehaviorAnnotation;
+      originalIndex: number;
+    }> = [];
+
+    for (let i = 0; i < frames.length; i++) {
+      const frame = frames[i];
+      const annotation = behaviorAnalysis.annotations[i];
+      if (!annotation || !annotation.passesFilter) continue;
+
       // Filter mode condition
       if (filterMode === 'changed') {
-        const hasChanges = frame.changedBytes?.some(c => c);
-        if (!hasChanges) return false;
+        const hasChanges = annotation.effectiveChangedBytes.some(Boolean);
+        if (!hasChanges) continue;
       } else if (filterMode === 'diverged') {
-        const hasPulse = Array.from(latchedPulses.values()).some(p => p.canId.toLowerCase() === frame.id.toLowerCase());
+        const hasPulse = Array.from(latchedPulses.values()).some(
+          p => p.canId.toLowerCase() === frame.id.toLowerCase()
+        );
         const base = baselineMap.get(frame.id);
-        const isDiverged = base && frame.data.some((b, idx) => {
-          const m = base.varianceMask[idx] ?? 0;
-          if ((m & 0x0F) === 0x0F && (m & 0xF0) === 0) {
-            return (b & 0xF0) !== (base.baselineData[idx] & 0xF0);
-          }
-          return b !== base.baselineData[idx];
-        });
-        if (!hasPulse && !isDiverged) return false;
+        const isDiverged =
+          base &&
+          frame.data.some((b, idx) => {
+            const m = base.varianceMask[idx] ?? 0;
+            if ((m & 0x0f) === 0x0f && (m & 0xf0) === 0) {
+              return (b & 0xf0) !== (base.baselineData[idx] & 0xf0);
+            }
+            return b !== base.baselineData[idx];
+          });
+        if (!hasPulse && !isDiverged) continue;
       } else if (filterMode === 'new_ids') {
-        if (!frame.isNewId) return false;
+        if (!frame.isNewId) continue;
       } else if (filterMode === 'rx') {
-        if (frame.direction !== 'RX') return false;
+        if (frame.direction !== 'RX') continue;
       } else if (filterMode === 'tx') {
-        if (frame.direction !== 'TX') return false;
+        if (frame.direction !== 'TX') continue;
       }
 
       // Enhanced Multi-Search (comma/space separated, D1-D8 bytes, data hex, IDs)
-      return matchSearchQuery(searchTokens, frame);
-    });
+      if (!matchSearchQuery(searchTokens, frame)) continue;
 
-    // 3. Smart Sorting for Trace Stream: Primary chosen metric + Secondary arrival order (never random)
-    filtered.sort((a, b) => {
+      entries.push({ frame, annotation, originalIndex: i });
+    }
+
+    // Smart Sorting for Trace Stream: Primary chosen metric + Secondary arrival order (never random)
+    entries.sort((a, b) => {
       let primaryDiff = 0;
       if (traceSortBy === 'time') {
         primaryDiff = a.frame.timestamp - b.frame.timestamp;
@@ -431,18 +632,43 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       return a.originalIndex - b.originalIndex;
     });
 
-    return filtered.map(item => item.frame);
-  }, [frames, filterMode, searchTokens, traceSortBy, traceSortAsc, latchedPulses, baselineMap]);
+    return entries;
+  }, [frames, behaviorAnalysis, filterMode, searchTokens, traceSortBy, traceSortAsc, latchedPulses, baselineMap]);
 
-  // SavvyLens Aggregated Sniffer Engine (Grouped by Unique CAN ID with Period, Frequency, and Delta tracking)
+  const filteredFrames = useMemo(
+    () => filteredTraceEntries.map(entry => entry.frame),
+    [filteredTraceEntries]
+  );
+
+  // Sync filtered frames upward so Export Filtered CSV always matches the live view
+  useEffect(() => {
+    onFilteredFramesChange?.(filteredFrames);
+  }, [filteredFrames, onFilteredFramesChange]);
+
+  // SavvyLens Aggregated Sniffer Engine (Grouped by Unique CAN ID with Behavior Summaries & Known-Noise Suppression)
   const aggregatedSnifferRows = useMemo<SnifferIdRow[]>(() => {
     const map = new Map<string, SnifferIdRow>();
     const currentTime = frames.length > 0 ? frames[frames.length - 1].timestamp : 0;
 
     for (let i = 0; i < frames.length; i++) {
       const f = frames[i];
+      const ann = behaviorAnalysis.annotations[i];
+      if (!ann || !ann.passesFilter) continue;
+
+      const idKey = normalizeCanIdKey(f.id);
+      const summary = behaviorAnalysis.idSummaries.get(idKey);
       const existing = map.get(f.id);
+
       if (!existing) {
+        const suppressedSet = new Set(ann.suppressedBytes);
+        const effChanged = ann.effectiveChangedBytes;
+        const initialDeltas = f.data.map((b, idx) => {
+          if (suppressedSet.has(idx)) return 0;
+          const oldB = f.prevData?.[idx];
+          if (oldB === undefined || oldB === b) return 0;
+          return b > oldB ? 1 : -1;
+        });
+
         map.set(f.id, {
           id: f.id,
           decimalId: f.decimalId,
@@ -451,31 +677,37 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           dlc: f.dlc,
           data: f.data,
           prevData: f.prevData,
-          changedBytes: f.changedBytes || f.data.map(() => false),
+          changedBytes: effChanged,
           changedBits: f.changedBits || f.data.map(() => 0),
-          byteDeltas: f.data.map(() => 0),
+          byteDeltas: initialDeltas,
           timestamp: f.timestamp,
           lastDeltaSec: 0,
           periodMs: f.periodMs || 0,
           freqHz: f.periodMs && f.periodMs > 0 ? Math.round(1000 / f.periodMs) : 0,
-          count: f.count || 1,
+          count: 1,
           ascii: f.ascii,
           isNewId: f.isNewId,
-          frame: f
+          frame: f,
+          latestAnnotation: ann,
+          behaviorSummary: summary,
         });
       } else {
         const deltaSec = f.timestamp - existing.timestamp;
         const periodMs = deltaSec > 0 ? Number((deltaSec * 1000).toFixed(1)) : existing.periodMs;
         const freqHz = periodMs > 0 ? Math.round(1000 / periodMs) : existing.freqHz;
+        const suppressedSet = new Set(ann.suppressedBytes);
 
         const byteDeltas = f.data.map((b, idx) => {
+          if (suppressedSet.has(idx)) return 0;
           const oldB = existing.data[idx];
           if (oldB === undefined || oldB === b) return 0;
           return b > oldB ? 1 : -1;
         });
 
-        const changedBytes = f.data.map((b, idx) => existing.data[idx] !== b);
-        const changedBits = f.data.map((b, idx) => ((existing.data[idx] ?? 0) ^ b) & 0xFF);
+        const changedBytes = f.data.map((b, idx) => !suppressedSet.has(idx) && existing.data[idx] !== b);
+        const changedBits = f.data.map((b, idx) =>
+          suppressedSet.has(idx) ? 0 : ((existing.data[idx] ?? 0) ^ b) & 0xff
+        );
 
         existing.prevData = existing.data;
         existing.data = f.data;
@@ -488,13 +720,15 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         existing.count = (existing.count || 0) + 1;
         existing.ascii = f.ascii;
         existing.frame = f;
+        existing.latestAnnotation = ann;
+        existing.behaviorSummary = summary;
         if (f.name && !existing.name) existing.name = f.name;
       }
     }
 
     let list = Array.from(map.values()).map(r => ({
       ...r,
-      lastDeltaSec: Number((currentTime - r.timestamp).toFixed(2))
+      lastDeltaSec: Number((currentTime - r.timestamp).toFixed(2)),
     }));
 
     // Apply search filter using the unified multi-search and D1-D8 matcher
@@ -524,18 +758,18 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     });
 
     return list;
-  }, [frames, searchTokens, filterMode, snifferSortBy, snifferSortAsc]);
+  }, [frames, behaviorAnalysis, searchTokens, filterMode, snifferSortBy, snifferSortAsc]);
 
   // SavvyLens Trace Virtualization Calculation
   const ROW_HEIGHT = 38;
-  const totalRows = filteredFrames.length;
+  const totalRows = filteredTraceEntries.length;
   const visibleCount = Math.ceil(containerHeight / ROW_HEIGHT);
   const bufferCount = 8;
   const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - bufferCount);
   const endIndex = Math.min(totalRows, Math.floor(scrollTop / ROW_HEIGHT) + visibleCount + bufferCount);
-  const visibleFrames = useMemo(() => {
-    return filteredFrames.slice(startIndex, endIndex);
-  }, [filteredFrames, startIndex, endIndex]);
+  const visibleEntries = useMemo(() => {
+    return filteredTraceEntries.slice(startIndex, endIndex);
+  }, [filteredTraceEntries, startIndex, endIndex]);
   const topPadding = startIndex * ROW_HEIGHT;
   const bottomPadding = Math.max(0, (totalRows - endIndex) * ROW_HEIGHT);
 
@@ -634,13 +868,10 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     return analyzeFrameSignals(framesForId, selectedFrame);
   }, [selectedFrame, frames]);
 
-  // SavvyLens Surrounding Event Correlation Analysis (bounded to +/- 5s window)
+  // SavvyLens Surrounding Event Correlation Analysis
   const correlatedEvents = useMemo<CorrelatedEvent[]>(() => {
-    if (!selectedFrame) return [];
-    const minTs = selectedFrame.timestamp - 5;
-    const maxTs = selectedFrame.timestamp + 5;
-    const boundedFrames = frames.filter(f => f.timestamp >= minTs && f.timestamp <= maxTs);
-    return analyzeSurroundingCorrelations(boundedFrames, selectedFrame, correlationWindowMs);
+    if (!selectedFrame || frames.length === 0) return [];
+    return analyzeSurroundingCorrelations(frames, selectedFrame, correlationWindowMs);
   }, [selectedFrame, frames, correlationWindowMs]);
 
   // SavvyLens Previous 5 and Next 5 States Computation
@@ -745,17 +976,52 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-950 text-slate-100 font-sans">
+    <div className="flex-1 flex overflow-hidden bg-slate-950 text-slate-100 font-sans relative">
+      {/* Collapsible Filter & Behavior Detector Sidebar */}
+      {isFilterSidebarOpen && (
+        <FilterSidebarPanel
+          config={behaviorConfig}
+          onChangeConfig={setBehaviorConfig}
+          analysis={behaviorAnalysis}
+          discoveredIds={discoveredIds}
+          onClose={() => setIsFilterSidebarOpen(false)}
+          onNotify={onNotify}
+        />
+      )}
+
       <div className="flex-1 flex flex-col min-w-0">
         {/* SavvyLens Enhanced Toolbar */}
         <div className="p-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 select-none">
-          <div className="flex items-center space-x-2 flex-1 min-w-[280px] max-w-lg">
+          <div className="flex items-center space-x-2 flex-1 min-w-[280px] max-w-xl">
+            <button
+              type="button"
+              onClick={() => setIsFilterSidebarOpen(prev => !prev)}
+              title={isFilterSidebarOpen ? 'Collapse Filters & Detectors sidebar' : 'Open Filters & Detectors sidebar'}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                isFilterSidebarOpen || activeSidebarFilterCount > 0
+                  ? 'bg-blue-600/20 border-blue-500/50 text-blue-300 hover:bg-blue-600/30'
+                  : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:border-slate-600'
+              }`}
+            >
+              {isFilterSidebarOpen ? (
+                <PanelLeftClose className="w-3.5 h-3.5" />
+              ) : (
+                <PanelLeftOpen className="w-3.5 h-3.5" />
+              )}
+              <span>Filters</span>
+              {activeSidebarFilterCount > 0 && (
+                <span className="font-mono tabular-nums text-[10px] text-blue-200">
+                  ({activeSidebarFilterCount})
+                </span>
+              )}
+            </button>
+
             <div className="relative w-full">
               <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
               <input
                 id="savvylens-search-input"
                 type="text"
-                placeholder="Multi-search (comma or space): e.g. 0x120, 0x240 or D1:24, D4:02, data:DE AD, ASCII..."
+                placeholder="Quick search: 0x120, D1:24, data:DE AD, ASCII..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-8 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 font-mono"
@@ -774,6 +1040,79 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
           {/* Performance View Mode Toggle & Quick Filter Pills */}
           <div className="flex items-center space-x-2 flex-wrap gap-y-2">
+            {/* Quick Behavior Detector Toggles (Cycle Off -> Highlight -> Show Only) */}
+            <div className="flex items-center space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+              <button
+                type="button"
+                onClick={() =>
+                  setBehaviorConfig(prev => ({
+                    ...prev,
+                    cadence: {
+                      ...prev.cadence,
+                      mode:
+                        prev.cadence.mode === 'off'
+                          ? 'highlight'
+                          : prev.cadence.mode === 'highlight'
+                          ? 'show_only'
+                          : 'off',
+                    },
+                  }))
+                }
+                title="Cycle Cadence Shift detector: Off → Highlight → Show Only (±1 ctx)"
+                className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1 transition cursor-pointer whitespace-nowrap ${
+                  behaviorConfig.cadence.mode === 'show_only'
+                    ? 'bg-cyan-600 text-white'
+                    : behaviorConfig.cadence.mode === 'highlight'
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    : 'text-slate-400 hover:text-cyan-300'
+                }`}
+              >
+                <Activity className="w-3 h-3" />
+                <span>
+                  Cadence
+                  {behaviorConfig.cadence.mode === 'show_only'
+                    ? ' (Only)'
+                    : behaviorConfig.cadence.mode === 'highlight'
+                    ? ' (On)'
+                    : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setBehaviorConfig(prev => ({
+                    ...prev,
+                    burst: {
+                      ...prev.burst,
+                      mode:
+                        prev.burst.mode === 'off'
+                          ? 'highlight'
+                          : prev.burst.mode === 'highlight'
+                          ? 'show_only'
+                          : 'off',
+                    },
+                  }))
+                }
+                title="Cycle E-GMP Repeat Burst detector: Off → Highlight → Show Only (±1 ctx)"
+                className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1 transition cursor-pointer whitespace-nowrap ${
+                  behaviorConfig.burst.mode === 'show_only'
+                    ? 'bg-indigo-600 text-white'
+                    : behaviorConfig.burst.mode === 'highlight'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                    : 'text-slate-400 hover:text-indigo-300'
+                }`}
+              >
+                <Repeat className="w-3 h-3" />
+                <span>
+                  {behaviorConfig.burst.minRepeats}× Burst
+                  {behaviorConfig.burst.mode === 'show_only'
+                    ? ' (Only)'
+                    : behaviorConfig.burst.mode === 'highlight'
+                    ? ' (On)'
+                    : ''}
+                </span>
+              </button>
+            </div>
             {/* View Mode Switcher: Trace Stream on left (default), Sniffer (Grouped) on right */}
             <div className="flex items-center space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
               <button
@@ -897,6 +1236,19 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 <BookmarkIcon className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Bookmark</span>
                 <span className="font-mono text-[10px] bg-blue-600/40 px-1 rounded text-white">[B]</span>
+              </button>
+            )}
+
+            {onExportFilteredLogs && (
+              <button
+                type="button"
+                onClick={() => onExportFilteredLogs(filteredFrames)}
+                disabled={filteredFrames.length === 0}
+                title={`Export ${filteredFrames.length.toLocaleString()} currently filtered CAN frames to SavvyCAN CSV`}
+                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition border border-slate-700 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-blue-400" />
+                <span className="hidden lg:inline">Export Filtered</span>
               </button>
             )}
 
@@ -1097,8 +1449,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 <span className="text-slate-500 text-[11px] font-sans">
                   Windowed View (60 FPS):
                 </span>
-                <span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/30 font-mono text-[11px]">
-                  Rendering {visibleFrames.length} of {filteredFrames.length.toLocaleString()} frames
+                <span className="text-blue-300 font-mono tabular-nums text-[11px]">
+                  Rendering {visibleEntries.length} of {filteredTraceEntries.length.toLocaleString()} frames
                 </span>
               </div>
             </>
@@ -1137,36 +1489,70 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   </tr>
                 ) : (
                   aggregatedSnifferRows.map((row) => {
-                    const isSelected = selectedFrame?.id === row.id;
+                    const isSelected = isInspectorOpen && selectedFrame?.id === row.id;
                     const notchedMask = notchedBitsMap.get(row.id);
+                    const summary = row.behaviorSummary;
+                    const latestAnn = row.latestAnnotation;
+                    const suppressedSet = new Set(latestAnn?.suppressedBytes ?? []);
+                    const counterMaskedSet = new Set(latestAnn?.counterMaskedBytes ?? []);
+                    const showCadenceCue =
+                      behaviorConfig.cadence.mode !== 'off' && (summary?.cadenceShiftCount ?? 0) > 0;
+                    const showBurstCue =
+                      behaviorConfig.burst.mode !== 'off' && (summary?.repeatBurstCount ?? 0) > 0;
+                    const showRuleRowHighlight =
+                      behaviorConfig.ruleMode === 'highlight' &&
+                      behaviorConfig.ruleText.trim().length > 0 &&
+                      (summary?.ruleMatchCount ?? 0) > 0;
 
                     return (
                       <tr
                         key={row.id}
-                        onClick={() => setSelectedFrame(row.frame)}
+                        onClick={() => handleSelectFrame(row.frame)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected 
-                            ? 'bg-blue-600/20 border-l-2 border-blue-500' 
+                          isSelected
+                            ? 'bg-blue-600/20'
+                            : showBurstCue
+                            ? 'bg-indigo-500/10 hover:bg-indigo-500/15'
+                            : showRuleRowHighlight
+                            ? 'bg-amber-500/10 hover:bg-amber-500/15'
                             : 'hover:bg-slate-900/60'
                         }`}
                       >
-                        <td className="py-2 px-3 font-bold text-blue-400 flex items-center space-x-1.5">
+                        <td className="py-2 px-3 font-bold text-blue-400 flex items-center space-x-1.5 font-mono tabular-nums">
                           <span>{row.id}</span>
                           {row.isNewId && (
-                            <span className="text-[9px] font-sans px-1 py-0.2 bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 rounded font-semibold">
+                            <span className="text-[10px] font-sans text-indigo-300 font-semibold">
                               NEW
+                            </span>
+                          )}
+                          {showCadenceCue && (
+                            <span
+                              className="text-[10px] font-mono text-cyan-300 font-semibold"
+                              title={`${summary?.cadenceShiftCount} cadence shift event(s) detected on ${row.id}`}
+                            >
+                              Δt
+                            </span>
+                          )}
+                          {showBurstCue && (
+                            <span
+                              className="text-[10px] font-mono text-indigo-300 font-semibold"
+                              title={`${summary?.repeatBurstCount} repeat burst(s) detected on ${row.id}`}
+                            >
+                              {summary?.latestBurstRunLength ?? behaviorConfig.burst.minRepeats}×
                             </span>
                           )}
                         </td>
                         <td className="py-2 px-3 text-slate-200 font-sans font-medium">{row.name || 'Unknown'}</td>
                         <td className="py-2 px-3 text-slate-300">can{row.bus}</td>
-                        <td className="py-2 px-3 text-slate-400">{row.dlc}</td>
+                        <td className="py-2 px-3 text-slate-400 tabular-nums">{row.dlc}</td>
 
-                        {/* Sniffer Payload with Live Byte Deltas & Notching */}
+                        {/* Sniffer Payload with Live Byte Deltas, Known-Noise Suppression & Right-Click Mute */}
                         <td className="py-2 px-3 tracking-wider">
                           <div className="flex items-center space-x-1.5 font-mono">
                             {row.data.map((byte, bIdx) => {
-                              const delta = row.byteDeltas[bIdx] ?? 0;
+                              const isSuppressed = suppressedSet.has(bIdx);
+                              const isCounterMasked = counterMaskedSet.has(bIdx);
+                              const delta = isSuppressed ? 0 : (row.byteDeltas[bIdx] ?? 0);
                               const hexStr = byte.toString(16).toUpperCase().padStart(2, '0');
                               const pulse = latchedPulses.get(`${row.id}_D${bIdx}`);
                               const base = baselineMap.get(row.id);
@@ -1183,8 +1569,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                 colorClass = 'bg-emerald-500/25 text-emerald-300 font-bold border-emerald-500/50 shadow-xs';
                               } else if (highlightChanges && delta < 0) {
                                 colorClass = 'bg-rose-500/25 text-rose-300 font-bold border-rose-500/50 shadow-xs';
-                              } else if (isByteNotched) {
-                                colorClass = 'text-slate-600 bg-slate-950/20 border-slate-900/30 opacity-60';
+                              } else if (isByteNotched || isSuppressed || isCounterMasked) {
+                                colorClass = 'text-slate-500 bg-slate-950/20 border-slate-900/40 opacity-65';
                               }
 
                               return (
@@ -1196,12 +1582,17 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                     setCorrelatorByteIdx(bIdx);
                                     setCorrelatorOpen(true);
                                   }}
+                                  onContextMenu={(e) => handleOpenByteContextMenu(e, row.frame, bIdx, row.prevData?.[bIdx])}
                                   title={
-                                    pulse
-                                      ? `Latched Pulse: Base 0x${pulse.baselineVal.toString(16).padStart(2, '0')} ➔ Peak 0x${pulse.peakVal.toString(16).padStart(2, '0')}\nClick to correlate`
+                                    isSuppressed
+                                      ? `Byte D${bIdx + 1}: 0x${hexStr} (Known muted transition — highlight suppressed)\nRight-click for filter actions`
+                                      : isCounterMasked
+                                      ? `Byte D${bIdx + 1}: 0x${hexStr} (Masked rolling counter / CRC byte)\nClick to correlate · Right-click for filter actions`
+                                      : pulse
+                                      ? `Latched Pulse: Base 0x${pulse.baselineVal.toString(16).padStart(2, '0')} ➔ Peak 0x${pulse.peakVal.toString(16).padStart(2, '0')}\nClick to correlate · Right-click to mute`
                                       : delta !== 0
-                                      ? `Byte D${bIdx + 1}: 0x${hexStr} (${delta > 0 ? '+Increased' : '-Decreased'})\nPrev: 0x${(row.prevData?.[bIdx] ?? byte).toString(16).toUpperCase().padStart(2, '0')}\nClick to correlate`
-                                      : `Byte D${bIdx + 1}: 0x${hexStr}\nClick to correlate`
+                                      ? `Byte D${bIdx + 1}: 0x${hexStr} (${delta > 0 ? '+Increased' : '-Decreased'})\nPrev: 0x${(row.prevData?.[bIdx] ?? byte).toString(16).toUpperCase().padStart(2, '0')}\nClick to correlate · Right-click to mute transition`
+                                      : `Byte D${bIdx + 1}: 0x${hexStr}\nClick to correlate · Right-click for filter actions`
                                   }
                                   className={`px-1.5 py-0.5 rounded border transition inline-flex flex-col items-center cursor-pointer relative group ${colorClass}`}
                                 >
@@ -1224,10 +1615,12 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                         </td>
 
                         <td className="py-2 px-3 text-slate-400 font-sans">{row.ascii}</td>
-                        <td className="py-2 px-3 text-right text-slate-300 font-mono">{row.periodMs > 0 ? `${row.periodMs.toFixed(1)}ms` : '—'}</td>
-                        <td className="py-2 px-3 text-right text-slate-300 font-mono">{row.freqHz > 0 ? `${row.freqHz}Hz` : '—'}</td>
-                        <td className="py-2 px-3 text-right text-slate-400">{row.count.toLocaleString()}</td>
-                        <td className="py-2 px-3 text-right text-slate-500 font-mono text-[11px]">
+                        <td className={`py-2 px-3 text-right font-mono tabular-nums ${showCadenceCue ? 'text-cyan-300 font-semibold' : 'text-slate-300'}`}>
+                          {row.periodMs > 0 ? `${row.periodMs.toFixed(1)}ms` : '—'}
+                        </td>
+                        <td className="py-2 px-3 text-right text-slate-300 font-mono tabular-nums">{row.freqHz > 0 ? `${row.freqHz}Hz` : '—'}</td>
+                        <td className="py-2 px-3 text-right text-slate-400 tabular-nums">{row.count.toLocaleString()}</td>
+                        <td className="py-2 px-3 text-right text-slate-500 font-mono tabular-nums text-[11px]">
                           {row.lastDeltaSec < 1 ? '<1s' : `${row.lastDeltaSec.toFixed(1)}s`}
                         </td>
                       </tr>
@@ -1309,13 +1702,13 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-900">
-                {filteredFrames.length === 0 ? (
+                {filteredTraceEntries.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="text-center py-16 text-slate-500 font-sans">
                       <div className="max-w-md mx-auto space-y-2">
                         <p className="font-medium text-slate-400">No CAN frames match current filter.</p>
                         <p className="text-xs text-slate-500">
-                          Connect hardware, transmit a test frame, or adjust search criteria.
+                          Adjust message rules, behavior detectors, or ID selections in the Filters sidebar.
                         </p>
                       </div>
                     </td>
@@ -1327,19 +1720,65 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                         <td colSpan={9} className="p-0 border-0" />
                       </tr>
                     )}
-                    {visibleFrames.map((frame, idx) => {
-                      const isSelected = selectedFrame?.id === frame.id && selectedFrame?.timestamp === frame.timestamp;
+                    {visibleEntries.map(({ frame, annotation }, idx) => {
+                      const isSelected =
+                        isInspectorOpen &&
+                        selectedFrame?.id === frame.id &&
+                        selectedFrame?.timestamp === frame.timestamp;
+                      const showCadenceTint = behaviorConfig.cadence.mode !== 'off' && annotation.isCadenceShift;
+                      const showBurstTint = behaviorConfig.burst.mode !== 'off' && annotation.isRepeatBurst;
+                      const showRuleTint =
+                        behaviorConfig.ruleMode === 'highlight' &&
+                        behaviorConfig.ruleText.trim().length > 0 &&
+                        annotation.ruleMatched;
+
+                      const ruleBytesSet = new Set(annotation.ruleMatchedBytes);
+                      const burstCmdSet = new Set(annotation.burstCommandBytes);
+                      const suppressedSet = new Set(annotation.suppressedBytes);
+                      const counterMaskedSet = new Set(annotation.counterMaskedBytes);
+
                       return (
-                        <tr 
+                        <tr
                           key={`${frame.id}-${frame.timestamp}-${startIndex + idx}`}
-                          onClick={() => setSelectedFrame(frame)}
+                          onClick={() => handleSelectFrame(frame)}
                           className={`cursor-pointer transition-colors ${
-                            isSelected 
-                              ? 'bg-blue-600/20 border-l-2 border-blue-500' 
+                            isSelected
+                              ? 'bg-blue-600/20'
+                              : annotation.isContextFrame
+                              ? 'bg-slate-900/40 opacity-75 hover:opacity-100'
+                              : showBurstTint
+                              ? 'bg-indigo-500/15 hover:bg-indigo-500/20'
+                              : showRuleTint
+                              ? 'bg-amber-500/10 hover:bg-amber-500/15'
+                              : showCadenceTint
+                              ? 'bg-cyan-500/10 hover:bg-cyan-500/15'
                               : 'hover:bg-slate-900/60'
                           }`}
                         >
-                          <td className="py-2 px-3 text-slate-400">+{frame.timestamp.toFixed(3)}s</td>
+                          <td
+                            className={`py-2 px-3 font-mono tabular-nums whitespace-nowrap ${
+                              showCadenceTint
+                                ? 'text-cyan-300 bg-cyan-500/15 font-semibold'
+                                : 'text-slate-400'
+                            }`}
+                            title={
+                              showCadenceTint && annotation.cadenceBaselineMs !== undefined
+                                ? `${annotation.isCadenceRecovery ? 'Cadence recovery' : 'Cadence shift'}: baseline ${annotation.cadenceBaselineMs}ms → ${annotation.cadenceDeltaMs}ms`
+                                : annotation.isContextFrame
+                                ? '±1 adjacent context frame for behavior detector'
+                                : undefined
+                            }
+                          >
+                            <span>+{frame.timestamp.toFixed(3)}s</span>
+                            {showCadenceTint && (
+                              <span className="ml-1.5 text-[10px] text-cyan-300 font-semibold">
+                                {annotation.isCadenceRecovery ? 'Δt↺' : 'Δt'}
+                              </span>
+                            )}
+                            {annotation.isContextFrame && (
+                              <span className="ml-1.5 text-[10px] text-slate-500 font-sans">ctx</span>
+                            )}
+                          </td>
                           <td className="py-2 px-3 text-slate-300">can{frame.bus}</td>
                           <td className="py-2 px-3">
                             {frame.direction === 'TX' ? (
@@ -1348,22 +1787,37 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               <span className="flex items-center text-emerald-400 font-medium"><ArrowDownLeft className="w-3 h-3 mr-0.5" /> RX</span>
                             )}
                           </td>
-                          <td className="py-2 px-3 font-bold text-blue-400 flex items-center space-x-1.5">
+                          <td className="py-2 px-3 font-bold text-blue-400 flex items-center space-x-1.5 font-mono tabular-nums">
                             <span>{frame.id}</span>
                             {frame.isNewId && (
-                              <span className="text-[9px] font-sans px-1 py-0.2 bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 rounded font-semibold">
+                              <span className="text-[10px] font-sans text-indigo-300 font-semibold">
                                 NEW
+                              </span>
+                            )}
+                            {showBurstTint && (
+                              <span
+                                className="text-[10px] font-mono text-indigo-300 font-semibold"
+                                title={`E-GMP repeat burst (${annotation.burstRunLength}× identical non-counter command frames)`}
+                              >
+                                {annotation.burstRunLength}×
                               </span>
                             )}
                           </td>
                           <td className="py-2 px-3 text-slate-200 font-sans font-medium">{frame.name || 'Unknown'}</td>
-                          <td className="py-2 px-3 text-slate-400">{frame.dlc}</td>
+                          <td className="py-2 px-3 text-slate-400 tabular-nums">{frame.dlc}</td>
 
-                          {/* SavvyLens Byte D1-D8 & Bit Change Highlighting & Latched Pulses */}
+                          {/* SavvyLens Byte D1-D64 Highlighting, Known-Noise Suppression & Right-Click Mute */}
                           <td className="py-2 px-3 tracking-wider">
                             <div className="flex items-center space-x-1.5 font-mono">
                               {frame.data.map((byte, bIdx) => {
-                                const isChanged = highlightChanges && frame.changedBytes?.[bIdx];
+                                const isSuppressed = suppressedSet.has(bIdx);
+                                const isCounterMasked = counterMaskedSet.has(bIdx);
+                                const isChanged = highlightChanges && annotation.effectiveChangedBytes[bIdx];
+                                const isRuleMatchedByte =
+                                  (showRuleTint || behaviorConfig.ruleMode === 'include') &&
+                                  behaviorConfig.ruleText.trim().length > 0 &&
+                                  ruleBytesSet.has(bIdx);
+                                const isBurstCmdByte = showBurstTint && burstCmdSet.has(bIdx);
                                 const hexStr = byte.toString(16).toUpperCase().padStart(2, '0');
                                 const pulse = latchedPulses.get(`${frame.id}_D${bIdx}`);
                                 const base = baselineMap.get(frame.id);
@@ -1379,20 +1833,33 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                       setCorrelatorByteIdx(bIdx);
                                       setCorrelatorOpen(true);
                                     }}
+                                    onContextMenu={(e) => handleOpenByteContextMenu(e, frame, bIdx, frame.prevData?.[bIdx])}
                                     title={
-                                      pulse 
-                                        ? `Latched Pulse: Base 0x${pulse.baselineVal.toString(16).padStart(2, '0')} ➔ Peak 0x${pulse.peakVal.toString(16).padStart(2, '0')} ➔ Cur 0x${pulse.currentVal.toString(16).padStart(2, '0')} (${describeBitDifference(pulse.baselineVal, pulse.peakVal)})\nClick to correlate with state echo`
-                                        : isChanged 
-                                        ? `Byte D${bIdx + 1} changed! Prev: 0x${(frame.prevData?.[bIdx] ?? byte).toString(16).toUpperCase().padStart(2, '0')}\nClick to find command/state echoes` 
-                                        : `Byte D${bIdx + 1}: 0x${hexStr}\nClick to find command/state echoes`
+                                      isSuppressed
+                                        ? `Byte D${bIdx + 1}: 0x${hexStr} (Known muted transition — highlight suppressed)\nRight-click for filter actions`
+                                        : isBurstCmdByte
+                                        ? `Byte D${bIdx + 1}: 0x${hexStr} (Repeat burst command byte)\nClick to correlate · Right-click to mute`
+                                        : isCounterMasked
+                                        ? `Byte D${bIdx + 1}: 0x${hexStr} (Auto/manual masked counter or CRC byte)\nClick to correlate · Right-click for filter actions`
+                                        : pulse
+                                        ? `Latched Pulse: Base 0x${pulse.baselineVal.toString(16).padStart(2, '0')} ➔ Peak 0x${pulse.peakVal.toString(16).padStart(2, '0')} ➔ Cur 0x${pulse.currentVal.toString(16).padStart(2, '0')} (${describeBitDifference(pulse.baselineVal, pulse.peakVal)})\nClick to correlate · Right-click to mute`
+                                        : isChanged
+                                        ? `Byte D${bIdx + 1} changed! Prev: 0x${(frame.prevData?.[bIdx] ?? byte).toString(16).toUpperCase().padStart(2, '0')}\nClick to correlate · Right-click to mute transition`
+                                        : `Byte D${bIdx + 1}: 0x${hexStr}\nClick to correlate · Right-click for filter actions`
                                     }
                                     className={`px-1.5 py-0.5 rounded transition inline-flex flex-col items-center cursor-pointer relative group ${
                                       pulse
                                         ? 'bg-amber-500/30 text-amber-200 font-bold border border-amber-500/80 shadow-xs ring-1 ring-amber-500/40'
+                                        : isBurstCmdByte
+                                        ? 'bg-indigo-500/30 text-indigo-200 font-bold border border-indigo-400/70'
+                                        : isRuleMatchedByte
+                                        ? 'bg-amber-500/30 text-amber-200 font-bold border border-amber-400/70'
                                         : isDeviating
                                         ? 'bg-rose-500/25 text-rose-200 font-bold border border-rose-500/50'
                                         : isChanged
                                         ? 'bg-amber-500/25 text-amber-300 font-bold border border-amber-500/40 shadow-xs'
+                                        : isSuppressed || isCounterMasked
+                                        ? 'text-slate-500 bg-slate-950/20 border border-slate-900/40 opacity-65'
                                         : 'text-slate-300 bg-slate-950/40 border border-slate-800/40 hover:border-blue-500/50 hover:text-white'
                                     }`}
                                   >
@@ -1415,7 +1882,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           </td>
 
                           <td className="py-2 px-3 text-slate-400 font-sans">{frame.ascii}</td>
-                          <td className="py-2 px-3 text-right text-slate-400">{frame.count}</td>
+                          <td className="py-2 px-3 text-right text-slate-400 tabular-nums">{frame.count}</td>
                         </tr>
                       );
                     })}
@@ -1433,30 +1900,45 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       </div>
 
       {/* SavvyLens Frame Inspector: Multi-Tab reverse engineering panel */}
-      {selectedFrame && (
-        <div className={`${isInspectorExpanded ? 'w-[640px] xl:w-[720px]' : 'w-[480px] xl:w-[520px]'} bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 overflow-hidden select-none transition-all duration-150`}>
+      {isInspectorOpen && selectedFrame && (
+        <div className={`${isInspectorExpanded ? 'absolute inset-0 z-40 w-full h-full' : 'w-[480px] xl:w-[540px] shrink-0 border-l border-slate-800'} bg-slate-900 flex flex-col overflow-hidden select-none transition-all duration-150`}>
           {/* Top Panel Header */}
           <div className="p-4 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <Eye className="w-4 h-4 text-blue-400" />
               <div>
-                <h3 className="font-bold text-sm text-white">SavvyLens Inspector</h3>
+                <div className="flex items-center space-x-2">
+                  <h3 className="font-bold text-sm text-white">SavvyLens Inspector</h3>
+                  {isInspectorExpanded && (
+                    <span className="px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-bold uppercase tracking-wider">
+                      Full Window
+                    </span>
+                  )}
+                </div>
                 <span className="text-[11px] font-mono text-blue-400">{selectedFrame.id} @ +{selectedFrame.timestamp.toFixed(3)}s</span>
               </div>
             </div>
             <div className="flex items-center space-x-1.5">
               <button
                 onClick={() => setIsInspectorExpanded(!isInspectorExpanded)}
-                title={isInspectorExpanded ? 'Collapse inspector width' : 'Expand inspector width'}
-                className="text-slate-400 hover:text-white p-1 rounded bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+                title={isInspectorExpanded ? 'Restore to sidebar width (Exit full screen)' : 'Expand sidebar to full screen'}
+                className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center ${
+                  isInspectorExpanded 
+                    ? 'bg-blue-600/30 text-blue-300 border-blue-500/50 hover:bg-blue-600/40 hover:text-white shadow-xs' 
+                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white hover:bg-slate-700 hover:border-slate-600'
+                }`}
+                aria-label={isInspectorExpanded ? 'Restore to sidebar width' : 'Expand to full screen'}
               >
-                {isInspectorExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                {isInspectorExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
               <button 
-                onClick={() => setSelectedFrame(null)}
-                className="text-slate-400 hover:text-white text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+                onClick={handleCloseInspector}
+                title="Close inspector sidebar (Esc)"
+                className="text-slate-300 hover:text-white text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 border border-slate-700 hover:border-slate-600 transition cursor-pointer flex items-center space-x-1 font-medium shadow-xs"
+                aria-label="Close inspector"
               >
-                Close
+                <X className="w-3.5 h-3.5" />
+                <span>Close</span>
               </button>
             </div>
           </div>
@@ -1468,7 +1950,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 <button
                   onClick={() => {
                     if (messageStates.currentIndex > 0) {
-                      setSelectedFrame(messageStates.allIdFrames[messageStates.currentIndex - 1]);
+                      handleSelectFrame(messageStates.allIdFrames[messageStates.currentIndex - 1]);
                     }
                   }}
                   disabled={messageStates.currentIndex <= 0}
@@ -1487,7 +1969,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 <button
                   onClick={() => {
                     if (messageStates.currentIndex < messageStates.totalOccurrences - 1) {
-                      setSelectedFrame(messageStates.allIdFrames[messageStates.currentIndex + 1]);
+                      handleSelectFrame(messageStates.allIdFrames[messageStates.currentIndex + 1]);
                     }
                   }}
                   disabled={messageStates.currentIndex >= messageStates.totalOccurrences - 1}
@@ -1503,7 +1985,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 {messageStates.prevStates.map(s => (
                   <button
                     key={s.relativeOffset}
-                    onClick={() => setSelectedFrame(s.frame)}
+                    onClick={() => handleSelectFrame(s.frame)}
                     title={`Jump to state ${s.relativeOffset} (${s.deltaMs}ms)`}
                     className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 cursor-pointer transition"
                   >
@@ -1516,7 +1998,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 {messageStates.nextStates.map(s => (
                   <button
                     key={s.relativeOffset}
-                    onClick={() => setSelectedFrame(s.frame)}
+                    onClick={() => handleSelectFrame(s.frame)}
                     title={`Jump to state +${s.relativeOffset} (+${s.deltaMs}ms)`}
                     className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 cursor-pointer transition"
                   >
@@ -1836,7 +2318,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                   {stateItem.deltaMs} ms
                                 </span>
                                 <button
-                                  onClick={() => setSelectedFrame(stateItem.frame)}
+                                  onClick={() => handleSelectFrame(stateItem.frame)}
                                   className="text-[10px] text-blue-400 hover:text-blue-300 font-semibold hover:underline flex items-center space-x-0.5 cursor-pointer"
                                 >
                                   <span>Inspect</span>
@@ -1939,7 +2421,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                   +{stateItem.deltaMs} ms
                                 </span>
                                 <button
-                                  onClick={() => setSelectedFrame(stateItem.frame)}
+                                  onClick={() => handleSelectFrame(stateItem.frame)}
                                   className="text-[10px] text-blue-400 hover:text-blue-300 font-semibold hover:underline flex items-center space-x-0.5 cursor-pointer"
                                 >
                                   <span>Inspect</span>
@@ -2058,7 +2540,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                   <span className="text-[9px] text-blue-400 font-semibold">Active</span>
                                 ) : (
                                   <button
-                                    onClick={() => setSelectedFrame(item.frame)}
+                                    onClick={() => handleSelectFrame(item.frame)}
                                     className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 border border-slate-800 text-[9px] cursor-pointer"
                                   >
                                     Jump
@@ -2255,19 +2737,19 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   </p>
 
                   {/* Window Size Selector */}
-                  <div className="flex items-center space-x-1 pt-1">
-                    <span className="text-[10px] text-slate-400 mr-1">Window:</span>
-                    {[100, 250, 500, 1000].map(ms => (
+                  <div className="flex items-center space-x-1 pt-1 overflow-x-auto pb-0.5">
+                    <span className="text-[10px] text-slate-400 mr-1 whitespace-nowrap">Window:</span>
+                    {[100, 250, 500, 1000, 2500, 5000].map(ms => (
                       <button
                         key={ms}
                         onClick={() => setCorrelationWindowMs(ms)}
-                        className={`flex-1 py-1 rounded text-[10px] font-mono font-medium border transition ${
+                        className={`flex-1 min-w-[50px] py-1 rounded text-[10px] font-mono font-medium border transition cursor-pointer ${
                           correlationWindowMs === ms
-                            ? 'bg-blue-600 text-white border-blue-500'
+                            ? 'bg-blue-600 text-white border-blue-500 shadow-xs'
                             : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
                         }`}
                       >
-                        ±{ms}ms
+                        ±{ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}
                       </button>
                     ))}
                   </div>
@@ -2275,15 +2757,41 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
                 {/* List of Correlated Messages */}
                 {correlatedEvents.length === 0 ? (
-                  <div className="text-center py-8 text-slate-500 bg-slate-950 rounded-xl border border-slate-800">
-                    No surrounding messages found within ±{correlationWindowMs}ms of this frame.
+                  <div className="text-center py-8 px-4 text-slate-400 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
+                    <div className="w-8 h-8 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-500">
+                      <GitMerge className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-slate-300">No correlated messages found in ±{correlationWindowMs}ms window</p>
+                      <p className="text-[11px] text-slate-500 mt-1">Try widening the temporal correlation window to scan broader traffic.</p>
+                    </div>
+                    <div className="flex items-center justify-center space-x-2 pt-1">
+                      <button
+                        onClick={() => setCorrelationWindowMs(1000)}
+                        className="px-2.5 py-1 text-[11px] rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition cursor-pointer"
+                      >
+                        ±1000ms
+                      </button>
+                      <button
+                        onClick={() => setCorrelationWindowMs(2500)}
+                        className="px-2.5 py-1 text-[11px] rounded bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition cursor-pointer"
+                      >
+                        ±2.5s
+                      </button>
+                      <button
+                        onClick={() => setCorrelationWindowMs(5000)}
+                        className="px-2.5 py-1 text-[11px] rounded bg-blue-600/30 hover:bg-blue-600/40 text-blue-200 border border-blue-500/40 transition cursor-pointer"
+                      >
+                        ±5.0s
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-0.5">
                     {correlatedEvents.map(event => (
                       <div 
                         key={event.id}
-                        className="bg-slate-950 p-3 rounded-xl border border-slate-800 hover:border-slate-700 transition space-y-2"
+                        className="bg-slate-950 p-3 rounded-xl border border-slate-800 hover:border-slate-700 transition space-y-2 shadow-xs"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-2">
@@ -2325,14 +2833,26 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             Payload: {event.sampleData.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}
                           </span>
 
-                          <button
-                            onClick={() => setSearchTerm(event.id)}
-                            className="px-2 py-1 bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white rounded text-[10px] font-medium transition flex items-center space-x-1"
-                            title="Filter Live Sniffer to this correlated CAN ID"
-                          >
-                            <Filter className="w-3 h-3" />
-                            <span>Filter ID</span>
-                          </button>
+                          <div className="flex items-center space-x-1.5">
+                            <button
+                              onClick={() => {
+                                const match = frames.find(f => f.id.toLowerCase() === event.id.toLowerCase());
+                                if (match) handleSelectFrame(match);
+                              }}
+                              className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-blue-300 hover:text-white rounded text-[10px] font-medium transition cursor-pointer border border-slate-800"
+                              title="Inspect this correlated frame"
+                            >
+                              Inspect Frame
+                            </button>
+                            <button
+                              onClick={() => setSearchTerm(event.id)}
+                              className="px-2 py-1 bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white rounded text-[10px] font-medium transition flex items-center space-x-1 cursor-pointer"
+                              title="Filter Live Sniffer to this correlated CAN ID"
+                            >
+                              <Filter className="w-3 h-3" />
+                              <span>Filter ID</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -2373,6 +2893,17 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           allFrames={frames}
         />
       )}
+
+      {/* Right-Click Byte Context Menu (Quick-Mute / Mask / Isolate) */}
+      <ByteContextMenu
+        menu={byteContextMenu}
+        onClose={() => setByteContextMenu(null)}
+        onMuteTransition={handleMuteTransition}
+        onMuteExactValue={handleMuteExactValue}
+        onIgnoreCounterByte={handleIgnoreCounterByte}
+        onShowTransitionsToValue={handleShowTransitionsToValue}
+        onIsolateCanId={handleIsolateCanId}
+      />
     </div>
   );
 };

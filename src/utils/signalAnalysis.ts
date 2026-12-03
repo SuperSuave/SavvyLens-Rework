@@ -219,24 +219,67 @@ export function analyzeSurroundingCorrelations(
   targetFrame: CANFrame,
   windowMs: number = 500
 ): CorrelatedEvent[] {
-  const windowSec = windowMs / 1000;
-  const targetTs = targetFrame.timestamp;
-  const startTs = targetTs - windowSec;
-  const endTs = targetTs + windowSec;
+  if (!allFrames || allFrames.length === 0 || !targetFrame) return [];
 
-  // Filter frames within temporal window excluding exact target frame instance
-  const windowFrames = allFrames.filter(f => 
-    f.timestamp >= startTs && 
-    f.timestamp <= endTs && 
-    !(f.id === targetFrame.id && f.timestamp === targetFrame.timestamp)
-  );
+  // Determine timestamp scale dynamically
+  // Seconds (~0 - 5000), Milliseconds (>5000), or Microseconds (>1,000,000)
+  let timeMultiplierToMs = 1000;
+  let windowDelta = windowMs / 1000;
+
+  const sampleTs = Math.abs(targetFrame.timestamp);
+  if (sampleTs > 1000000) {
+    // Microseconds
+    timeMultiplierToMs = 0.001;
+    windowDelta = windowMs * 1000;
+  } else if (sampleTs > 10000) {
+    // Milliseconds
+    timeMultiplierToMs = 1;
+    windowDelta = windowMs;
+  } else {
+    // Seconds
+    timeMultiplierToMs = 1000;
+    windowDelta = windowMs / 1000;
+  }
+
+  const targetTs = targetFrame.timestamp;
+  const startTs = targetTs - windowDelta;
+  const endTs = targetTs + windowDelta;
+
+  // Filter frames within temporal window excluding frames with the SAME CAN ID as targetFrame
+  const targetIdNorm = targetFrame.id.trim().toLowerCase();
+  let windowFrames = allFrames.filter(f => {
+    if (f.id.trim().toLowerCase() === targetIdNorm) return false;
+    return f.timestamp >= startTs && f.timestamp <= endTs;
+  });
+
+  // Fallback: If no other frames fall strictly within windowMs, but allFrames contains
+  // other CAN IDs, include the nearest surrounding CAN IDs so correlation is never a blank dead-end
+  let isFallback = false;
+  if (windowFrames.length === 0) {
+    const otherIdFrames = allFrames.filter(f => f.id.trim().toLowerCase() !== targetIdNorm);
+    if (otherIdFrames.length > 0) {
+      const sortedByProximity = [...otherIdFrames].sort((a, b) => 
+        Math.abs(a.timestamp - targetTs) - Math.abs(b.timestamp - targetTs)
+      );
+      const seen = new Set<string>();
+      windowFrames = sortedByProximity.filter(f => {
+        const idKey = f.id.trim().toLowerCase();
+        if (seen.has(idKey)) return false;
+        if (seen.size >= 8) return false;
+        seen.add(idKey);
+        return true;
+      });
+      isFallback = true;
+    }
+  }
 
   // Group by CAN ID
   const groupedById = new Map<string, CANFrame[]>();
   for (const f of windowFrames) {
-    const list = groupedById.get(f.id) || [];
+    const normId = f.id.trim().toUpperCase();
+    const list = groupedById.get(normId) || [];
     list.push(f);
-    groupedById.set(f.id, list);
+    groupedById.set(normId, list);
   }
 
   const results: CorrelatedEvent[] = [];
@@ -253,26 +296,36 @@ export function analyzeSurroundingCorrelations(
       }
     }
 
-    const timeOffsetMs = Number(((closestFrame.timestamp - targetTs) * 1000).toFixed(2));
+    const rawOffset = closestFrame.timestamp - targetTs;
+    const timeOffsetMs = Number((rawOffset * timeMultiplierToMs).toFixed(1));
     const hasChangedPayload = framesOfId.some(f => f.changedBytes?.some(Boolean));
     const isNewId = framesOfId.some(f => f.isNewId);
 
     // Evaluate correlation score & reason
     let correlationStrength: 'High' | 'Medium' | 'Low' = 'Low';
-    let reason = 'Transmitted nearby in time';
+    let reason = isFallback
+      ? `Nearest bus message (${Math.abs(timeOffsetMs) > 1000 ? (timeOffsetMs / 1000).toFixed(2) + 's' : timeOffsetMs + 'ms'} offset)`
+      : 'Transmitted nearby in temporal window';
 
-    if (isNewId) {
-      correlationStrength = 'High';
-      reason = 'Novel CAN ID introduced synchronously with this frame';
-    } else if (hasChangedPayload && Math.abs(timeOffsetMs) <= 50) {
-      correlationStrength = 'High';
-      reason = `Payload mutated within ${Math.abs(timeOffsetMs)}ms (synchronous ECU event)`;
-    } else if (hasChangedPayload) {
-      correlationStrength = 'Medium';
-      reason = 'Payload changed value within correlation window';
-    } else if (Math.abs(timeOffsetMs) <= 25) {
-      correlationStrength = 'Medium';
-      reason = `High temporal proximity (${timeOffsetMs >= 0 ? '+' : ''}${timeOffsetMs}ms)`;
+    if (!isFallback) {
+      if (isNewId) {
+        correlationStrength = 'High';
+        reason = 'Novel CAN ID introduced synchronously with this frame';
+      } else if (hasChangedPayload && Math.abs(timeOffsetMs) <= 50) {
+        correlationStrength = 'High';
+        reason = `Payload mutated within ${Math.abs(timeOffsetMs)}ms (synchronous ECU event)`;
+      } else if (hasChangedPayload) {
+        correlationStrength = 'Medium';
+        reason = 'Payload changed value within correlation window';
+      } else if (Math.abs(timeOffsetMs) <= 30) {
+        correlationStrength = 'Medium';
+        reason = `High temporal proximity (${timeOffsetMs >= 0 ? '+' : ''}${timeOffsetMs}ms)`;
+      }
+    } else {
+      if (hasChangedPayload) {
+        correlationStrength = 'Medium';
+        reason = `Payload changed on nearest occurrence (${timeOffsetMs >= 0 ? '+' : ''}${timeOffsetMs}ms)`;
+      }
     }
 
     results.push({

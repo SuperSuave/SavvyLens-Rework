@@ -12,7 +12,78 @@ export const INITIAL_CONNECTIONS: ConnectionConfig[] = [
   }
 ];
 
-export const INITIAL_DBC_MESSAGES: DBCMessage[] = [];
+export const INITIAL_DBC_MESSAGES: DBCMessage[] = [
+  {
+    id: 513,
+    hexId: '0x201',
+    name: 'ECM_Engine_Status',
+    dlc: 8,
+    sender: 'ECM',
+    signals: [
+      { name: 'Alive_Counter', startBit: 0, length: 4, isSigned: false, factor: 1, offset: 0, min: 0, max: 15, unit: 'cnt' },
+      { name: 'Engine_RPM', startBit: 8, length: 16, isSigned: false, factor: 1, offset: 0, min: 0, max: 8000, unit: 'rpm' },
+      { name: 'Throttle_Position', startBit: 24, length: 8, isSigned: false, factor: 0.392, offset: 0, min: 0, max: 100, unit: '%' },
+      { name: 'Checksum', startBit: 56, length: 8, isSigned: false, factor: 1, offset: 0, min: 0, max: 255, unit: 'crc' }
+    ]
+  },
+  {
+    id: 342,
+    hexId: '0x156',
+    name: 'SAS_Steering_Angle',
+    dlc: 8,
+    sender: 'SAS',
+    signals: [
+      { name: 'Steering_Angle', startBit: 0, length: 16, isSigned: true, factor: 0.1, offset: 0, min: -720, max: 720, unit: 'deg' },
+      { name: 'Steering_Speed', startBit: 16, length: 8, isSigned: false, factor: 1, offset: 0, min: 0, max: 255, unit: 'deg/s' }
+    ]
+  },
+  {
+    id: 501,
+    hexId: '0x1F5',
+    name: 'TCM_Transmission_State',
+    dlc: 8,
+    sender: 'TCM',
+    signals: [
+      { name: 'Gear_Position', startBit: 0, length: 4, isSigned: false, factor: 1, offset: 0, min: 0, max: 8, unit: 'gear' },
+      { name: 'Torque_Intervention', startBit: 8, length: 8, isSigned: false, factor: 1, offset: 0, min: 0, max: 100, unit: '%' }
+    ]
+  },
+  {
+    id: 800,
+    hexId: '0x320',
+    name: 'ABS_Wheel_Speeds',
+    dlc: 8,
+    sender: 'ABS',
+    signals: [
+      { name: 'Wheel_Speed_FL', startBit: 0, length: 8, isSigned: false, factor: 1, offset: 0, min: 0, max: 250, unit: 'km/h' },
+      { name: 'Wheel_Speed_FR', startBit: 8, length: 8, isSigned: false, factor: 1, offset: 0, min: 0, max: 250, unit: 'km/h' },
+      { name: 'Wheel_Speed_RL', startBit: 16, length: 8, isSigned: false, factor: 1, offset: 0, min: 0, max: 250, unit: 'km/h' },
+      { name: 'Wheel_Speed_RR', startBit: 24, length: 8, isSigned: false, factor: 1, offset: 0, min: 0, max: 250, unit: 'km/h' }
+    ]
+  },
+  {
+    id: 160,
+    hexId: '0x0A0',
+    name: 'BCM_Brake_Actuator',
+    dlc: 8,
+    sender: 'BCM',
+    signals: [
+      { name: 'Brake_Pedal_Pressed', startBit: 0, length: 1, isSigned: false, factor: 1, offset: 0, min: 0, max: 1, unit: 'bool' },
+      { name: 'Brake_Pressure_Bar', startBit: 8, length: 8, isSigned: false, factor: 0.5, offset: 0, min: 0, max: 120, unit: 'bar' }
+    ]
+  },
+  {
+    id: 1152,
+    hexId: '0x480',
+    name: 'BCM_Lighting_Doors',
+    dlc: 8,
+    sender: 'BCM',
+    signals: [
+      { name: 'Headlights_On', startBit: 0, length: 1, isSigned: false, factor: 1, offset: 0, min: 0, max: 1, unit: 'bool' },
+      { name: 'Door_Ajar_FL', startBit: 4, length: 1, isSigned: false, factor: 1, offset: 0, min: 0, max: 1, unit: 'bool' }
+    ]
+  }
+];
 
 export const INITIAL_SCRIPTS: ScriptItem[] = [
   {

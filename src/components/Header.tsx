@@ -11,6 +11,8 @@ interface HeaderProps {
   setIsCapturing: React.Dispatch<React.SetStateAction<boolean>>;
   onOpenConnections: () => void;
   onExportLogs: () => void;
+  onExportFilteredLogs?: () => void;
+  filteredFrameCount?: number;
   onImportLogs: () => void;
   frameCount: number;
   bufferLimit?: number;
@@ -26,6 +28,8 @@ export const Header: React.FC<HeaderProps> = ({
   setIsCapturing,
   onOpenConnections,
   onExportLogs,
+  onExportFilteredLogs,
+  filteredFrameCount,
   onImportLogs,
   frameCount,
   bufferLimit = 50000,
@@ -119,12 +123,30 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           id="header-export-button"
           onClick={onExportLogs}
-          title="Export CAN Log to CSV"
-          className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg border border-slate-700 text-xs font-medium transition active:scale-95 cursor-pointer"
+          title={`Export all ${frameCount.toLocaleString()} captured CAN frames to SavvyCAN CSV`}
+          className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg border border-slate-700 text-xs font-medium transition active:scale-95 cursor-pointer whitespace-nowrap"
         >
           <Download className="w-3.5 h-3.5 text-slate-300" />
-          <span className="hidden sm:inline">Export</span>
+          <span className="hidden sm:inline">Export All</span>
         </button>
+
+        {onExportFilteredLogs && (
+          <button
+            id="header-export-filtered-button"
+            onClick={onExportFilteredLogs}
+            disabled={filteredFrameCount === 0}
+            title={`Export ${(filteredFrameCount ?? frameCount).toLocaleString()} currently filtered CAN frames to SavvyCAN CSV`}
+            className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-blue-300 hover:text-blue-200 rounded-lg border border-blue-500/40 text-xs font-medium transition active:scale-95 cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5 text-blue-400" />
+            <span className="hidden md:inline">
+              Export Filtered
+              {filteredFrameCount !== undefined && filteredFrameCount !== frameCount
+                ? ` (${filteredFrameCount.toLocaleString()})`
+                : ''}
+            </span>
+          </button>
+        )}
 
         <button
           id="header-import-button"
