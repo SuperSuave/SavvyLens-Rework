@@ -415,6 +415,8 @@ export default function App() {
     }
   };
 
+  const activeStreamerRef = useRef<LiveHardwareStreamer | null>(null);
+
   // Live hardware streaming when isCapturing is active and device is connected
   useEffect(() => {
     if (!isCapturing) return;
@@ -457,10 +459,14 @@ export default function App() {
       }
     );
 
+    activeStreamerRef.current = streamer;
     streamer.start();
 
     return () => {
       streamer.stop();
+      if (activeStreamerRef.current === streamer) {
+        activeStreamerRef.current = null;
+      }
     };
   }, [isCapturing, bufferLimit, connections]);
 
@@ -522,6 +528,17 @@ export default function App() {
       const next = [...prev, newFrame];
       return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
     });
+    if (activeStreamerRef.current) {
+      void activeStreamerRef.current.sendFrame({
+        id: decId,
+        bus: 0,
+        data,
+        isExtended: decId > 0x7ff,
+        isFd,
+        brs,
+        esi,
+      });
+    }
     evaluateFrameForTriggers(newFrame);
 
     // Check SavvyLens Auto-Arm Trigger conditions

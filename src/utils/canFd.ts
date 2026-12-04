@@ -561,13 +561,15 @@ export class GvretStreamParser {
         const cmd = this.buffer[offset + 1];
 
         if (cmd === 0x00) {
-          // GVRET Classic CAN RX: 0xF1, 0x00, ts(4), id(4), lenBus(1), data(len), checksum(1)
+          // GVRET Classic CAN RX: 0xF1, 0x00, ts(4), id(4), lenBus(1), data(len), [checksum(1)]
           if (remaining < 11) break;
           const lenBus = this.buffer[offset + 10];
           const dataLen = Math.min(lenBus & 0x0f, 8);
           const bus = (lenBus >> 4) & 0x0f;
-          const packetLen = 11 + dataLen + 1; // +1 trailing checksum/terminator byte
-          if (remaining < packetLen) break;
+          const baseLen = 11 + dataLen;
+          if (remaining < baseLen + 1) break;
+          const hasChecksum = this.buffer[offset + baseLen] !== 0xf1;
+          const packetLen = baseLen + (hasChecksum ? 1 : 0);
 
           const view = new DataView(this.buffer.buffer, this.buffer.byteOffset + offset, packetLen);
           const timestampUs = view.getUint32(2, true);
@@ -582,7 +584,7 @@ export class GvretStreamParser {
 
         if (cmd === 0x0c) {
           // GVRET CAN FD RX (PROTO_BUILD_FD_FRAME = 12):
-          // 0xF1, 0x0C, ts(4), id(4), bus(1), flags(1), lenOrDlc(1), data(len), checksum(1)
+          // 0xF1, 0x0C, ts(4), id(4), bus(1), flags(1), lenOrDlc(1), data(len), [checksum(1)]
           if (remaining < 13) break;
           const bus = this.buffer[offset + 10] & 0x0f;
           const flags = this.buffer[offset + 11];
@@ -595,8 +597,10 @@ export class GvretStreamParser {
               ? dlcToLength(lenOrDlc, true)
               : Math.min(lenOrDlc, 64)
             : Math.min(lenOrDlc, 8);
-          const packetLen = 13 + dataLen + 1;
-          if (remaining < packetLen) break;
+          const baseLen = 13 + dataLen;
+          if (remaining < baseLen + 1) break;
+          const hasChecksum = this.buffer[offset + baseLen] !== 0xf1;
+          const packetLen = baseLen + (hasChecksum ? 1 : 0);
 
           const view = new DataView(this.buffer.buffer, this.buffer.byteOffset + offset, packetLen);
           const timestampUs = view.getUint32(2, true);
@@ -609,8 +613,83 @@ export class GvretStreamParser {
           continue;
         }
 
-        // Unhandled GVRET control command byte — skip sync byte to resynchronize
-        offset += 1;
+        if (cmd === 0x14) {
+          // Official SavvyCAN/GVRET CAN FD RX (BUILD_FD_FRAME = 20):
+          // 0xF1, 0x14, ts(4), id(4), len(1), bus(1), data(len), [checksum(1)]
+          if (remaining < 12) break;
+          const rawLen = this.buffer[offset + 10];
+          const dataLen = Math.min(rawLen & 0x7f, 64);
+          const bus = this.buffer[offset + 11] & 0x0f;
+          const baseLen = 12 + dataLen;
+          if (remaining < baseLen + 1) break;
+          const hasChecksum = this.buffer[offset + baseLen] !== 0xf1;
+          const packetLen = baseLen + (hasChecksum ? 1 : 0);
+
+          const view = new DataView(this.buffer.buffer, this.buffer.byteOffset + offset, packetLen);
+          const timestampUs = view.getUint32(2, true);
+          const canIdRaw = view.getUint32(6, true);
+          const canId = canIdRaw & 0x1fffffff;
+          const payload = Array.from(this.buffer.slice(offset + 12, offset + 12 + dataLen));
+
+          frames.push(this.buildFrame(canId, bus, payload, timestampUs / 1000000.0, true, false, false));
+          offset += packetLen;
+          continue;
+        }
+
+        // Standard GVRET control command replies — consume exact reply lengths so they
+        // never fall through to the SavvyLens fixed-header fallback and corrupt framing.
+        if (cmd === 0x01) {
+          // TIME_SYNC reply: 0xF1 0x01 + 4-byte timestamp
+          if (remaining < 6) break;
+          offset += 6;
+          continue;
+        }
+        if (cmd === 0x02) {
+          // GET_DIG_INPUTS reply: 0xF1 0x02 + status + checksum
+          if (remaining < 4) break;
+          offset += 4;
+          continue;
+        }
+        if (cmd === 0x03) {
+          // GET_ANALOG_INPUTS reply: 0xF1 0x03 + 9 bytes
+          if (remaining < 11) break;
+          offset += 11;
+          continue;
+        }
+        if (cmd === 0x06) {
+          // GET_CANBUS_PARAMS reply: 0xF1 0x06 + 10 bytes (bus0 + bus1 configs)
+          if (remaining < 12) break;
+          offset += 12;
+          continue;
+        }
+        if (cmd === 0x07) {
+          // GET_DEVICE_INFO reply: 0xF1 0x07 + 6 bytes
+          if (remaining < 8) break;
+          offset += 8;
+          continue;
+        }
+        if (cmd === 0x09) {
+          // KEEPALIVE / VALIDATION reply: either 0xF1 0x09 (2B) or 0xF1 0x09 0xA5 0xA5 (4B)
+          if (remaining < 3) break; // Wait to inspect whether 0xA5 0xA5 follows
+          if (this.buffer[offset + 2] === 0xa5) {
+            if (remaining < 4) break; // Wait for trailing 0xA5 byte
+            if (this.buffer[offset + 3] === 0xa5) {
+              offset += 4;
+              continue;
+            }
+          }
+          offset += 2;
+          continue;
+        }
+        if (cmd === 0x0d) {
+          // GET_EXT_BUSES reply: 0xF1 0x0D + 15 bytes
+          if (remaining < 17) break;
+          offset += 17;
+          continue;
+        }
+
+        // Unhandled GVRET control command byte — skip sync + command byte to resynchronize
+        offset += 2;
         continue;
       }
 
