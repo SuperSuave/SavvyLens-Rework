@@ -23,6 +23,7 @@ import { ImportModal } from './components/ImportModal';
 import { MobileCompanionView } from './components/MobileCompanionView';
 import { PlaybackStatusBar } from './components/PlaybackStatusBar';
 import { LiveHardwareStreamer } from './utils/liveCapture';
+import { lengthToDlc, snapToValidCanFdLength } from './utils/canFd';
 import { INITIAL_CONNECTIONS, INITIAL_DBC_MESSAGES, generateInitialCANFrames } from './data/mockData';
 import { CANFrame, ConnectionConfig, DBCMessage, ScriptItem, Bookmark, CANMessageTrigger } from './types';
 
@@ -193,28 +194,30 @@ export default function App() {
 
       let isMatch = false;
       let byteLabel = 'Any Byte';
-      const targetB = trigger.targetByte; // 1 to 8 (D1 to D8), or 0 for Any
+      const targetB = trigger.targetByte; // 1 to 64 (D1 to D64), or 0 for Any
 
       if (targetB === 0 || trigger.condition === 'any_message') {
         isMatch = true;
         byteLabel = `Any frame on ${frame.id}`;
-      } else if (targetB >= 1 && targetB <= 8) {
+      } else if (targetB >= 1 && targetB <= 64) {
         const bIdx = targetB - 1;
-        const actualByte = frame.data[bIdx] ?? 0;
-        const expectedByte = parseInt(trigger.expectedHex.replace('0x', ''), 16) || 0;
-        const mask = trigger.maskHex ? (parseInt(trigger.maskHex.replace('0x', ''), 16) || 0xFF) : 0xFF;
+        if (bIdx < frame.data.length) {
+          const actualByte = frame.data[bIdx];
+          const expectedByte = parseInt(trigger.expectedHex.replace(/^0x/i, ''), 16) || 0;
+          const mask = trigger.maskHex ? (parseInt(trigger.maskHex.replace(/^0x/i, ''), 16) || 0xFF) : 0xFF;
 
-        byteLabel = `Byte D${targetB}`;
+          byteLabel = `Byte D${targetB}`;
 
-        if (trigger.condition === 'equals') {
-          isMatch = (actualByte & mask) === (expectedByte & mask);
-          byteLabel += ` == 0x${expectedByte.toString(16).toUpperCase().padStart(2, '0')}`;
-        } else if (trigger.condition === 'mask_set') {
-          isMatch = (actualByte & mask) !== 0;
-          byteLabel += ` & 0x${mask.toString(16).toUpperCase().padStart(2, '0')} != 0`;
-        } else if (trigger.condition === 'changed') {
-          isMatch = !!frame.changedBytes?.[bIdx];
-          byteLabel += ` changed`;
+          if (trigger.condition === 'equals') {
+            isMatch = (actualByte & mask) === (expectedByte & mask);
+            byteLabel += ` == 0x${expectedByte.toString(16).toUpperCase().padStart(2, '0')}`;
+          } else if (trigger.condition === 'mask_set') {
+            isMatch = (actualByte & mask) !== 0;
+            byteLabel += ` & 0x${mask.toString(16).toUpperCase().padStart(2, '0')} != 0`;
+          } else if (trigger.condition === 'changed') {
+            isMatch = !!frame.changedBytes?.[bIdx];
+            byteLabel += ` changed`;
+          }
         }
       }
 
@@ -244,16 +247,18 @@ export default function App() {
   const evaluateFrameForTriggersRef = useRef(evaluateFrameForTriggers);
   evaluateFrameForTriggersRef.current = evaluateFrameForTriggers;
 
-  // Simulate receiving a mapped CAN trigger frame (e.g. steering wheel button push)
+  // Simulate receiving a mapped CAN / CAN FD trigger frame (supports D1-D64)
   const handleSimulateCanTrigger = (trigger: CANMessageTrigger) => {
     const currentFrames = framesRef.current;
     const lastTs = currentFrames.length > 0 ? currentFrames[currentFrames.length - 1].timestamp : 120.0;
     const newTs = Number((lastTs + 0.05).toFixed(3));
 
-    const data = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
-    const expectedByte = parseInt(trigger.expectedHex.replace('0x', ''), 16) || 0x24;
+    const requiredLen = trigger.targetByte > 8 ? snapToValidCanFdLength(trigger.targetByte) : 8;
+    const isFd = requiredLen > 8;
+    const data = new Array<number>(requiredLen).fill(0);
+    const expectedByte = parseInt(trigger.expectedHex.replace(/^0x/i, ''), 16) || 0x24;
 
-    if (trigger.targetByte >= 1 && trigger.targetByte <= 8) {
+    if (trigger.targetByte >= 1 && trigger.targetByte <= 64) {
       data[trigger.targetByte - 1] = expectedByte;
     } else {
       data[0] = expectedByte;
@@ -261,15 +266,19 @@ export default function App() {
 
     const lastMatch = lastFrameByIdRef.current.get(trigger.canId.toLowerCase());
     const changedBytes = data.map((b, i) => !lastMatch || lastMatch.data[i] !== b);
-    const changedBits = data.map((b, i) => lastMatch ? ((lastMatch.data[i] ^ b) & 0xFF) : 0);
+    const changedBits = data.map((b, i) => lastMatch ? (((lastMatch.data[i] ?? 0) ^ b) & 0xFF) : 0);
 
     const simFrame: CANFrame = {
       id: trigger.canId,
-      decimalId: parseInt(trigger.canId.replace('0x', ''), 16) || 342,
+      decimalId: parseInt(trigger.canId.replace(/^0x/i, ''), 16) || 342,
       name: trigger.name,
       timestamp: newTs,
       bus: 0,
-      dlc: 8,
+      dlc: data.length,
+      rawDlc: lengthToDlc(data.length),
+      isFd,
+      brs: isFd,
+      esi: false,
       data,
       ascii: data.map(b => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join(''),
       count: lastMatch ? lastMatch.count + 1 : 1,
@@ -289,7 +298,7 @@ export default function App() {
     });
 
     evaluateFrameForTriggers(simFrame);
-    showToast(`SavvyLens: Transmitted simulated trigger frame for ${trigger.name}`);
+    showToast(`SavvyLens: Transmitted simulated ${isFd ? 'CAN FD ' : ''}trigger frame for ${trigger.name}`);
   };
 
   // Global Keyboard Shortcut [B] Listener for SavvyLens Instant Bookmarks
@@ -455,14 +464,24 @@ export default function App() {
     };
   }, [isCapturing, bufferLimit, connections]);
 
-  // Handle Transmitting Frame with SavvyLens Bit & Byte Change Tracking
-  const handleSendCustomFrame = (id: string, data: number[]) => {
-    const decId = parseInt(id.replace('0x', ''), 16);
+  // Handle Transmitting Classic CAN or CAN FD Frame with SavvyLens Bit & Byte Change Tracking
+  const handleSendCustomFrame = (
+    id: string,
+    data: number[],
+    options?: { isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
+  ) => {
+    const cleanHex = id.trim().replace(/^0x/i, '');
+    const decId = parseInt(cleanHex, 16) || 0;
+    const normalizedId = '0x' + decId.toString(16).toUpperCase();
     const prevFrames = framesRef.current;
-    
+
+    const isFd = Boolean(options?.isFd || data.length > 8);
+    const brs = Boolean(options?.brs);
+    const esi = Boolean(options?.esi);
+
     // O(1) Lookup of previous frame with identical ID
-    const lastMatchingFrame = lastFrameByIdRef.current.get(id.toLowerCase());
-    
+    const lastMatchingFrame = lastFrameByIdRef.current.get(normalizedId.toLowerCase());
+
     const isNewId = !lastMatchingFrame;
     const changedBytes = data.map((byte, idx) => {
       if (!lastMatchingFrame || lastMatchingFrame.data[idx] === undefined) return false;
@@ -476,12 +495,16 @@ export default function App() {
     });
 
     const newFrame: CANFrame = {
-      id,
+      id: normalizedId,
       decimalId: decId,
-      name: isNewId ? 'TX_New_Frame' : 'Manual_TX_Frame',
+      name: isNewId ? (isFd ? 'TX_New_FD_Frame' : 'TX_New_Frame') : (isFd ? 'Manual_TX_FD_Frame' : 'Manual_TX_Frame'),
       timestamp: prevFrames.length > 0 ? prevFrames[prevFrames.length - 1].timestamp + 0.01 : 100.0,
       bus: 0,
       dlc: data.length,
+      rawDlc: lengthToDlc(data.length),
+      isFd,
+      brs,
+      esi,
       data,
       ascii: data.map(b => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join(''),
       count: lastMatchingFrame ? lastMatchingFrame.count + 1 : 1,
@@ -508,8 +531,8 @@ export default function App() {
       if ((condition === 'any_new_id' && isNewId) || (condition === 'payload_change' && hasByteChange)) {
         setTimeout(() => {
           handleCreateBookmark(
-            `Auto-Armed Event: ${id} Triggered`, 
-            `Auto-detector fired on ${isNewId ? 'novel CAN ID' : 'payload byte change'}`, 
+            `Auto-Armed Event: ${normalizedId} Triggered`,
+            `Auto-detector fired on ${isNewId ? 'novel CAN ID' : 'payload byte change'}`,
             'Auto-Armed'
           );
         }, 10);
@@ -523,32 +546,41 @@ export default function App() {
       return;
     }
 
+    const hasFdFrames = targetFrames.some(f => f.isFd || f.data.length > 8);
     const maxBytes = Math.min(64, Math.max(8, ...targetFrames.map(f => f.data.length)));
     const dataHeaders = Array.from({ length: maxBytes }, (_, i) => `D${i + 1}`);
-    const header = ['Time Stamp', 'ID', 'Extended', 'Dir', 'Bus', 'LEN', ...dataHeaders].join(',');
+    const baseHeaders = ['Time Stamp', 'ID', 'Extended', 'Dir', 'Bus', 'LEN'];
+    if (hasFdFrames) {
+      baseHeaders.push('FD', 'BRS');
+    }
+    const header = [...baseHeaders, ...dataHeaders].join(',');
 
     const rows = targetFrames.map(f => {
-      const decId = f.decimalId || parseInt(f.id.replace('0x', ''), 16);
+      const decId = f.decimalId || parseInt(f.id.replace(/^0x/i, ''), 16);
       const isExtended = decId > 0x7ff;
-      const cleanId = f.id.replace('0x', '').toUpperCase();
+      const cleanId = f.id.replace(/^0x/i, '').toUpperCase();
       const dir = f.direction || 'RX';
       const bus = f.bus ?? 0;
-      const dlc = f.dlc ?? f.data.length;
+      const dlc = f.data.length;
 
       const dataBytes: string[] = new Array(maxBytes);
       for (let i = 0; i < maxBytes; i++) {
         dataBytes[i] = i < f.data.length ? f.data[i].toString(16).toUpperCase().padStart(2, '0') : '';
       }
 
-      return [
+      const rowPrefix = [
         f.timestamp.toFixed(6),
         cleanId,
         isExtended ? 'true' : 'false',
         dir,
         bus,
         dlc,
-        ...dataBytes,
-      ].join(',');
+      ];
+      if (hasFdFrames) {
+        rowPrefix.push(f.isFd || f.data.length > 8 ? 'true' : 'false', f.brs ? 'true' : 'false');
+      }
+
+      return [...rowPrefix, ...dataBytes].join(',');
     });
 
     const csvContent = [header, ...rows].join('\n');

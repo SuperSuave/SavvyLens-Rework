@@ -2,6 +2,7 @@ import React from 'react';
 import { Activity, Radio, Download, Upload, Settings, Play, Pause, RefreshCw, Cpu, Smartphone } from 'lucide-react';
 import { ConnectionConfig } from '../types';
 import { SavvyLensLogo } from './SavvyLensLogo';
+import { formatBitrate } from '../utils/canFd';
 
 interface HeaderProps {
   activeTab: string;
@@ -39,9 +40,9 @@ export const Header: React.FC<HeaderProps> = ({
   const activeConn = connections.find(c => c.status === 'Connected') || connections[0];
 
   return (
-    <header className="bg-slate-900 border-b border-slate-800 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 select-none">
-      <div className="flex items-center space-x-3">
-        <SavvyLensLogo size={36} />
+    <header className="bg-slate-900 border-b border-slate-800 text-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 select-none">
+      <div className="flex items-center space-x-2.5 shrink-0">
+        <SavvyLensLogo size={32} />
         <div>
           <div className="flex items-center space-x-2">
             <h1 className="font-bold text-base tracking-tight text-white">
@@ -51,14 +52,22 @@ export const Header: React.FC<HeaderProps> = ({
               v2.5 Pro
             </span>
           </div>
-          <p className="text-[11px] text-slate-400">Automotive CAN Bus Reverse Engineering Studio</p>
+          <p className="text-[11px] text-slate-400 hidden 2xl:block">Automotive CAN Bus Reverse Engineering Studio</p>
         </div>
       </div>
 
-      <div className="flex items-center space-x-3 bg-slate-950/60 px-3 py-1 rounded-lg border border-slate-800 text-xs">
+      <div className="flex items-center space-x-2.5 bg-slate-950/60 px-2.5 py-1 rounded-lg border border-slate-800 text-xs shrink-0">
         <div className="flex items-center space-x-2">
           <span className={`w-2.5 h-2.5 rounded-full ${activeConn?.status === 'Connected' ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
           <span className="font-medium text-slate-200">{activeConn?.name || 'No Connection'}</span>
+          {activeConn?.canFdEnabled && (
+            <span
+              className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold"
+              title={`CAN FD Active: ${formatBitrate(activeConn.baudRate)} nominal / ${formatBitrate(activeConn.dataBitrate || 2000000)} data`}
+            >
+              FD {formatBitrate(activeConn.dataBitrate || 2000000)}
+            </span>
+          )}
         </div>
         <span className="text-slate-600">|</span>
         <button 

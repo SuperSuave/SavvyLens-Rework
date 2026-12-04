@@ -53,7 +53,7 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
   const [isAddingTrigger, setIsAddingTrigger] = useState(false);
   const [triggerName, setTriggerName] = useState('Steering Wheel Button');
   const [triggerCanId, setTriggerCanId] = useState('0x156');
-  const [targetByte, setTargetByte] = useState<number>(1); // 1 to 8 (D1 to D8)
+  const [targetByte, setTargetByte] = useState<number>(1); // 1 to 64 (D1 to D64) or 0 for Any
   const [triggerCondition, setTriggerCondition] = useState<'equals' | 'mask_set' | 'changed' | 'any_message'>('equals');
   const [expectedHex, setExpectedHex] = useState('0x24');
   const [maskHex, setMaskHex] = useState('0xFF');
@@ -103,7 +103,7 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
       name: triggerName.trim() || 'Mapped CAN Trigger',
       enabled: true,
       canId: cleanId,
-      targetByte, // 1 to 8 (D1 to D8) or 0 for Any
+      targetByte, // 1 to 64 (D1 to D64) or 0 for Any
       condition: triggerCondition,
       expectedHex: expectedHex.startsWith('0x') ? expectedHex : `0x${expectedHex}`,
       maskHex: maskHex.startsWith('0x') ? maskHex : `0x${maskHex}`,
@@ -329,6 +329,12 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
             >
               ABS Pulse Event (0x320 • Byte D5=0x01)
             </button>
+            <button
+              onClick={() => applyTriggerPreset('ADAS Radar FD Target Alert', '0x2A0', 16, 'equals', '0x07')}
+              className="px-2.5 py-1 bg-cyan-950/30 hover:bg-cyan-900/40 text-cyan-300 rounded-lg border border-cyan-500/30 text-[11px] whitespace-nowrap transition cursor-pointer"
+            >
+              ADAS Radar FD (0x2A0 • Byte D16=0x07)
+            </button>
           </div>
 
           {/* Add / Edit CAN Trigger Form */}
@@ -339,7 +345,7 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
                   <Sliders className="w-3.5 h-3.5 text-indigo-400" />
                   <span>Configure CAN Message Trigger Mapping</span>
                 </span>
-                <span className="text-[11px] text-slate-400">Bytes evaluated as D1 through D8</span>
+                <span className="text-[11px] text-slate-400">Bytes evaluated as D1 through D64 (Classic & CAN FD)</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -361,27 +367,25 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
                     type="text"
                     value={triggerCanId}
                     onChange={e => setTriggerCanId(e.target.value)}
-                    placeholder="e.g. 0x156 or 156"
+                    placeholder="e.g. 0x156 or 0x2A0"
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Target Byte (D1–D8)</label>
+                  <label className="block text-[11px] text-slate-400 mb-1">Target Byte (D1–D64)</label>
                   <select
+                    aria-label="Target Byte (D1–D64)"
                     value={targetByte}
                     onChange={e => setTargetByte(Number(e.target.value))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
                   >
-                    <option value={1}>Byte D1 (First Byte)</option>
-                    <option value={2}>Byte D2</option>
-                    <option value={3}>Byte D3</option>
-                    <option value={4}>Byte D4</option>
-                    <option value={5}>Byte D5</option>
-                    <option value={6}>Byte D6</option>
-                    <option value={7}>Byte D7</option>
-                    <option value={8}>Byte D8 (Last Byte)</option>
+                    {Array.from({ length: 64 }, (_, i) => i + 1).map(n => (
+                      <option key={n} value={n}>
+                        Byte D{n}{n === 1 ? ' (First Byte)' : n > 8 ? ' (CAN FD)' : ''}
+                      </option>
+                    ))}
                     <option value={0}>Any Byte (Any Message on ID)</option>
                   </select>
                 </div>

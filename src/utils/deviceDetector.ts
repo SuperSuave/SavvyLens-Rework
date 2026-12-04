@@ -138,6 +138,8 @@ export function createConnectionFromDevice(device: DetectedDevice): ConnectionCo
     type: 'GVRET_IP',
     status: 'Connected',
     baudRate: device.activeBitrate,
+    canFdEnabled: Boolean(device.canFdEnabled),
+    dataBitrate: device.dataBitrate ?? (device.canFdEnabled ? 2000000 : undefined),
     port: `${device.ipAddress}:${device.tcpPort} (${device.protocol})`,
     ipAddress: device.ipAddress,
     tcpPort: device.tcpPort,

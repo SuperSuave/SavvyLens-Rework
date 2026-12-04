@@ -92,7 +92,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   };
 
   // Preset sample loaders for immediate testing
-  const handleLoadSample = (sampleType: 'candump' | 'csv' | 'dbc') => {
+  const handleLoadSample = (sampleType: 'candump' | 'canfd' | 'csv' | 'dbc') => {
     setError(null);
     if (sampleType === 'candump') {
       const sampleText = `(120.450123) can0 201#0F08B01E00021055
@@ -106,6 +106,15 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       setFileName('sample_wican_candump.log');
       setFileSize('0.4 KB');
       setParseResult(parseCanFile('sample_wican_candump.log', sampleText));
+    } else if (sampleType === 'canfd') {
+      const sampleFd = `(200.100000) can0 201#0F08B01E00021055
+(200.120000) can0 2A0##101053C001201900201057800F401001A
+(200.145000) can0 7E8##1001462F1904B4D384B35334147385055303031323334AAAA
+(200.170000) can0 2A0##102053E001201920201057A00F601001C
+(200.195000) can0 380##3112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF`;
+      setFileName('sample_canfd_trace.log');
+      setFileSize('0.5 KB');
+      setParseResult(parseCanFile('sample_canfd_trace.log', sampleFd));
     } else if (sampleType === 'csv') {
       const sampleCsv = `Timestamp,Bus,Direction,ID,Name,DLC,Data
 121.010,0,RX,0x201,ECM_Engine_Status,8,12 180 30 0 0 2 16 85
@@ -120,24 +129,22 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       const sampleDbc = `VERSION ""
 NS_ :
 BS_:
-BU_: ECM ABS BCM
+BU_: ECM ABS BCM ADAS
 
 BO_ 513 ECM_Engine_Status: 8 ECM
  SG_ Alive_Counter : 0|4@1+ (1,0) [0|15] "cnt" All
  SG_ Engine_RPM : 8|16@1+ (0.25,0) [0|8000] "rpm" All
  SG_ Throttle_Pos : 24|8@1+ (0.392,0) [0|100] "%" All
 
-BO_ 342 SAS_Steering_Angle: 8 ECM
- SG_ Steering_Angle : 0|16@1- (0.1,0) [-720|720] "deg" All
+BO_ 672 ADAS_Radar_Targets_FD: 16 ADAS
+ SG_ Target1_Distance : 16|16@1+ (0.05,0) [0|250] "m" All
+ SG_ Target2_Distance : 72|16@1+ (0.05,0) [0|250] "m" All
+ SG_ Lane_Curvature : 103|16@0- (0.0001,0) [-3.2|3.2] "1/m" All
 
-BO_ 800 ABS_Wheel_Speeds: 8 ABS
- SG_ WheelSpeed_FL : 0|8@1+ (1,0) [0|255] "km/h" All
- SG_ WheelSpeed_FR : 8|8@1+ (1,0) [0|255] "km/h" All
- SG_ WheelSpeed_RL : 16|8@1+ (1,0) [0|255] "km/h" All
- SG_ WheelSpeed_RR : 24|8@1+ (1,0) [0|255] "km/h" All`;
-      setFileName('automotive_powertrain.dbc');
-      setFileSize('0.6 KB');
-      setParseResult(parseCanFile('automotive_powertrain.dbc', sampleDbc));
+BA_ "VFrameFormat" BO_ 672 14;`;
+      setFileName('automotive_canfd.dbc');
+      setFileSize('0.7 KB');
+      setParseResult(parseCanFile('automotive_canfd.dbc', sampleDbc));
     }
   };
 
@@ -222,25 +229,32 @@ BO_ 800 ABS_Wheel_Speeds: 8 ABS
               <Sparkles className="w-4 h-4 text-amber-400" />
               <span>Or test with real-world sample data:</span>
             </div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => handleLoadSample('candump')}
-                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium border border-slate-700 transition"
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium border border-slate-700 transition cursor-pointer"
               >
                 candump Log
               </button>
               <button
                 type="button"
+                onClick={() => handleLoadSample('canfd')}
+                className="px-2.5 py-1 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 rounded-lg text-xs font-semibold border border-cyan-500/40 transition cursor-pointer"
+              >
+                CAN FD Log
+              </button>
+              <button
+                type="button"
                 onClick={() => handleLoadSample('csv')}
-                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg border border-slate-700 text-xs font-medium transition"
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium border border-slate-700 transition cursor-pointer"
               >
                 CSV Trace
               </button>
               <button
                 type="button"
                 onClick={() => handleLoadSample('dbc')}
-                className="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 rounded-lg border border-blue-500/30 text-xs font-medium transition"
+                className="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 rounded-lg border border-blue-500/30 text-xs font-medium transition cursor-pointer"
               >
                 Vector DBC
               </button>
@@ -286,11 +300,18 @@ BO_ 800 ABS_Wheel_Speeds: 8 ABS
 
                   <div className="max-h-32 overflow-y-auto font-mono text-[11px] bg-slate-900/90 rounded-lg border border-slate-800 p-2 space-y-1">
                     {parseResult.frames.slice(0, 5).map((f, i) => (
-                      <div key={i} className="flex items-center justify-between text-slate-300 border-b border-slate-800/40 pb-1 last:border-0 last:pb-0">
-                        <span className="text-slate-500">{f.timestamp.toFixed(3)}s</span>
-                        <span className="text-blue-400 font-bold">{f.id}</span>
-                        <span className="text-slate-400">{f.name || 'CAN_Frame'}</span>
-                        <span className="text-slate-200">[{f.data.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')}]</span>
+                      <div key={i} className="flex items-center justify-between gap-2 text-slate-300 border-b border-slate-800/40 pb-1 last:border-0 last:pb-0">
+                        <span className="text-slate-500 shrink-0">{f.timestamp.toFixed(3)}s</span>
+                        <span className="flex items-center space-x-1 shrink-0">
+                          <span className="text-blue-400 font-bold">{f.id}</span>
+                          {(f.isFd || f.data.length > 8) && (
+                            <span className="text-[9px] px-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-bold">
+                              FD{f.brs ? '/BRS' : ''}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-slate-400 shrink-0">{f.data.length}B</span>
+                        <span className="text-slate-200 truncate">[{f.data.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')}]</span>
                       </div>
                     ))}
                     {parseResult.frames.length > 5 && (
@@ -345,9 +366,16 @@ BO_ 800 ABS_Wheel_Speeds: 8 ABS
                   <div className="max-h-28 overflow-y-auto text-xs bg-slate-900/90 rounded-lg border border-slate-800 p-2 space-y-1">
                     {parseResult.dbcMessages.map((m) => (
                       <div key={m.id} className="flex items-center justify-between text-slate-300">
-                        <span className="font-mono text-blue-400 font-bold">{m.hexId}</span>
+                        <span className="flex items-center space-x-1.5">
+                          <span className="font-mono text-blue-400 font-bold">{m.hexId}</span>
+                          {m.isFd && (
+                            <span className="text-[9px] px-1 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold">
+                              FD
+                            </span>
+                          )}
+                        </span>
                         <span className="text-slate-200 font-medium">{m.name}</span>
-                        <span className="text-[10px] text-slate-400 bg-slate-800 px-1.5 rounded">{m.signals.length} sigs</span>
+                        <span className="text-[10px] text-slate-400 bg-slate-800 px-1.5 rounded">{m.dlc}B • {m.signals.length} sigs</span>
                       </div>
                     ))}
                   </div>

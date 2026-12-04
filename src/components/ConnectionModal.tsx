@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Cpu, Radio, Plus, Check, Trash2, X, Wifi, Sliders, Cable } from 'lucide-react';
 import { ConnectionConfig } from '../types';
 import { NetworkDeviceDetector } from './NetworkDeviceDetector';
+import { CAN_FD_DATA_BITRATES, formatBitrate } from '../utils/canFd';
 
 interface ConnectionModalProps {
   isOpen: boolean;
@@ -24,6 +25,9 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
   const [newPort, setNewPort] = useState('/dev/ttyUSB0');
   const [newIpAddress, setNewIpAddress] = useState('192.168.4.1');
   const [newTcpPort, setNewTcpPort] = useState(23);
+  const [newBaud, setNewBaud] = useState(500000);
+  const [newCanFdEnabled, setNewCanFdEnabled] = useState(false);
+  const [newDataBitrate, setNewDataBitrate] = useState(2000000);
 
   if (!isOpen) return null;
 
@@ -35,7 +39,9 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
       name: newConnName,
       type: newConnType,
       status: 'Connected',
-      baudRate: 500000,
+      baudRate: newBaud,
+      canFdEnabled: newCanFdEnabled,
+      dataBitrate: newCanFdEnabled ? newDataBitrate : undefined,
       port: newConnType === 'GVRET_IP' ? `${newIpAddress}:${newTcpPort}` : newPort,
       ipAddress: newConnType === 'GVRET_IP' ? newIpAddress : undefined,
       tcpPort: newConnType === 'GVRET_IP' ? newTcpPort : undefined,
@@ -145,11 +151,16 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
                           <span className={`w-2.5 h-2.5 rounded-full ${conn.status === 'Connected' ? 'bg-emerald-500 animate-pulse' : 'bg-slate-600'}`} />
                           <span className="font-bold text-sm text-white">{conn.name}</span>
                           <span className="text-[10px] bg-blue-600/20 text-blue-400 px-2 py-0.5 rounded border border-blue-500/30 font-mono">{conn.type}</span>
+                          {conn.canFdEnabled && (
+                            <span className="text-[10px] bg-cyan-500/15 text-cyan-300 px-2 py-0.5 rounded border border-cyan-500/30 font-mono font-bold">
+                              FD {formatBitrate(conn.dataBitrate || 2000000)}
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-slate-400 mt-1 font-mono">
                           {conn.type === 'GVRET_IP' 
-                            ? `Endpoint: ${conn.ipAddress || conn.port} (GVRET TCP)`
-                            : `Port: ${conn.port} | Baud: ${conn.baudRate}`}
+                            ? `Endpoint: ${conn.ipAddress || conn.port} (GVRET TCP) | ${formatBitrate(conn.baudRate)}${conn.canFdEnabled ? ` / ${formatBitrate(conn.dataBitrate || 2000000)} FD` : ''}`
+                            : `Port: ${conn.port} | Baud: ${formatBitrate(conn.baudRate)}${conn.canFdEnabled ? ` / ${formatBitrate(conn.dataBitrate || 2000000)} FD` : ''}`}
                         </p>
                       </div>
                       <div className="flex items-center space-x-2">
@@ -242,9 +253,59 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
                   </div>
                 )}
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Nominal Bitrate</label>
+                    <select
+                      value={newBaud}
+                      onChange={e => setNewBaud(Number(e.target.value))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-blue-500"
+                    >
+                      <option value={500000}>500k bps</option>
+                      <option value={250000}>250k bps</option>
+                      <option value={1000000}>1M bps</option>
+                      <option value={125000}>125k bps</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center pb-1.5">
+                    <label className="flex items-center space-x-2 text-xs cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={newCanFdEnabled}
+                        onChange={e => setNewCanFdEnabled(e.target.checked)}
+                        className="rounded border-slate-700 bg-slate-900 text-cyan-500 focus:ring-0"
+                      />
+                      <span className={newCanFdEnabled ? 'text-cyan-300 font-semibold' : 'text-slate-300'}>
+                        Enable CAN FD
+                      </span>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Data Bitrate (FD)</label>
+                    <select
+                      disabled={!newCanFdEnabled}
+                      value={newDataBitrate}
+                      onChange={e => setNewDataBitrate(Number(e.target.value))}
+                      className="w-full bg-slate-900 border border-slate-700 disabled:opacity-40 rounded-lg px-3 py-1.5 text-xs text-cyan-200 font-mono focus:outline-none focus:border-cyan-500"
+                    >
+                      {CAN_FD_DATA_BITRATES.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {newCanFdEnabled && (
+                  <p className="text-[11px] text-amber-300/90 bg-amber-950/20 border border-amber-500/30 rounded-lg px-2.5 py-2">
+                    Requires CAN FD hardware (WiCAN Pro, MCP2518FD GVRET, PCAN-USB FD, or SocketCAN FD). Stock ESP32-C3 WiCAN TWAI is Classic CAN only.
+                  </p>
+                )}
+
                 <button
                   type="submit"
-                  className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition"
+                  className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
                 >
                   Add Interface
                 </button>

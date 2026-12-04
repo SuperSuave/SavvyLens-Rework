@@ -4,8 +4,12 @@ export interface CANFrame {
   name?: string;
   timestamp: number; // in seconds
   bus: number;
-  dlc: number;
-  data: number[]; // array of bytes 0-255
+  dlc: number; // Actual payload length in bytes (0-8 for Classic CAN, 0-64 for CAN FD)
+  rawDlc?: number; // Raw 4-bit DLC code (0-15; 9..15 map to 12, 16, 20, 24, 32, 48, 64 bytes)
+  isFd?: boolean; // CAN FD frame indicator (FDF)
+  brs?: boolean; // Bit Rate Switch flag (data phase uses dataBitrate)
+  esi?: boolean; // Error State Indicator flag
+  data: number[]; // array of bytes 0-255 (up to 64 bytes for CAN FD)
   ascii: string;
   count: number;
   periodMs?: number;
@@ -32,12 +36,15 @@ export interface DBCSignal {
 }
 
 export interface DBCMessage {
-  id: number; // decimal
+  id: number; // decimal (29-bit masked, without 0x80000000 extended flag bit)
   hexId: string;
   name: string;
   dlc: number;
   sender: string;
   signals: DBCSignal[];
+  isFd?: boolean; // True if CAN FD (BA_ "VFrameFormat" BO_ = 14 or 15, or DLC > 8)
+  isExtended?: boolean; // True if 29-bit extended identifier
+  vFrameFormat?: number; // Raw DBC VFrameFormat attribute value
 }
 
 export type DeviceFamily = 'WiCAN' | 'CAN-Do' | 'GVRET' | 'Generic';
@@ -55,7 +62,10 @@ export interface DetectedDevice {
   firmwareVersion: string;
   rssi?: number; // dBm e.g. -55
   channelCount: number; // 1 or 2 CAN channels
-  activeBitrate: number; // e.g. 500000
+  activeBitrate: number; // nominal arbitration bitrate e.g. 500000
+  canFdEnabled?: boolean; // CAN FD dual-bitrate enabled
+  dataBitrate?: number; // CAN FD data-phase bitrate e.g. 2000000, 5000000, 8000000
+  supportsCanFd?: boolean; // Hardware capability flag (e.g., WiCAN Pro / MCP2518FD vs ESP32-C3 TWAI)
   secondaryBitrate?: number; // for dual-channel devices
   status: 'Discovered' | 'Connected' | 'Unreachable';
   batteryVoltage?: number; // e.g. 12.6V (OBD-II pin 16)
@@ -68,7 +78,9 @@ export interface ConnectionConfig {
   name: string;
   type: 'GVRET' | 'GVRET_IP' | 'SocketCAN' | 'Lawicel' | 'MQTT';
   status: 'Connected' | 'Disconnected' | 'Connecting';
-  baudRate: number;
+  baudRate: number; // Nominal arbitration bitrate (bps)
+  canFdEnabled?: boolean; // Enable CAN FD dual-bitrate operation
+  dataBitrate?: number; // CAN FD data-phase bitrate (e.g. 2000000, 5000000, 8000000)
   port: string;
   ipAddress?: string;
   tcpPort?: number;
@@ -95,7 +107,7 @@ export interface CANMessageTrigger {
   name: string; // e.g. "Steering Wheel Button", "Cruise Set Switch"
   enabled: boolean;
   canId: string; // Hex string e.g. "0x156" or "156"
-  targetByte: number; // 1 to 8 for D1 to D8, or 0 for "Any Byte"
+  targetByte: number; // 1 to 64 for D1 to D64, or 0 for "Any Byte"
   condition: 'equals' | 'mask_set' | 'changed' | 'any_message';
   expectedHex: string; // e.g. "01" or "0x24"
   maskHex?: string; // e.g. "FF" or "01"
@@ -138,6 +150,9 @@ export interface ISOTPMessage {
   decodedText: string;
   timestamp: number;
   serviceName?: string;
+  isFd?: boolean;
+  frameCount?: number;
+  byteLength?: number;
 }
 
 export interface FileComparisonResult {

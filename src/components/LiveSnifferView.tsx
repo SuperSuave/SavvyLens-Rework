@@ -30,6 +30,7 @@ import {
 } from '../utils/canBehaviorFilter';
 import { FilterSidebarPanel, DiscoveredCanIdItem } from './FilterSidebarPanel';
 import { ByteContextMenu, ByteContextMenuState } from './ByteContextMenu';
+import { decodeDbcSignal, getSignalByteSpan, lengthToDlc } from '../utils/canFd';
 
 export interface SnifferIdRow {
   id: string;
@@ -37,6 +38,10 @@ export interface SnifferIdRow {
   name?: string;
   bus: number;
   dlc: number;
+  rawDlc?: number;
+  isFd?: boolean;
+  brs?: boolean;
+  esi?: boolean;
   data: number[];
   prevData?: number[];
   changedBytes: boolean[];
@@ -126,17 +131,17 @@ function matchSingleSearchToken(
 ): boolean {
   if (!t) return true;
 
-  // 1. D1 - D8 Byte Matcher (1-indexed: D1 is byte 0, D8 is byte 7)
-  // Syntax: D1:24, d1:0x24, D1=24, d8:ff, D3:0, etc.
-  const dMatch = t.match(/^d([1-8])[:=](?:0x)?([0-9a-f]{1,2})$/i);
+  // 1. D1 - D64 Byte Matcher (1-indexed: D1 is byte 0, D64 is byte 63)
+  // Syntax: D1:24, d10:0x24, D16=ff, D64:0, etc.
+  const dMatch = t.match(/^d([1-9]|[1-5][0-9]|6[0-4])[:=](?:0x)?([0-9a-f]{1,2})$/i);
   if (dMatch) {
     const byteIdx = parseInt(dMatch[1], 10) - 1;
     const expectedByte = parseInt(dMatch[2], 16);
     return target.data[byteIdx] === expectedByte;
   }
 
-  // Also support legacy b0 - b7 (0-indexed: b0 is byte 0, b7 is byte 7)
-  const bMatch = t.match(/^b([0-7])[:=](?:0x)?([0-9a-f]{1,2})$/i);
+  // Also support legacy b0 - b63 (0-indexed: b0 is byte 0, b63 is byte 63)
+  const bMatch = t.match(/^b([0-9]|[1-5][0-9]|6[0-3])[:=](?:0x)?([0-9a-f]{1,2})$/i);
   if (bMatch) {
     const byteIdx = parseInt(bMatch[1], 10);
     const expectedByte = parseInt(bMatch[2], 16);
@@ -177,7 +182,11 @@ interface LiveSnifferViewProps {
   frames: CANFrame[];
   onClearFrames: () => void;
   dbcMessages: DBCMessage[];
-  onSendCustomFrame: (id: string, data: number[]) => void;
+  onSendCustomFrame: (
+    id: string,
+    data: number[],
+    options?: { isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
+  ) => void;
   onQuickBookmark?: () => void;
   onBookmarkFromFrame?: (frame: CANFrame, correlatedIds: string[]) => void;
   onAddCanTrigger?: (trigger: CANMessageTrigger) => void;
@@ -192,7 +201,7 @@ interface LiveSnifferViewProps {
   onNotify?: (message: string) => void;
 }
 
-type FilterMode = 'all' | 'changed' | 'diverged' | 'new_ids' | 'rx' | 'tx';
+type FilterMode = 'all' | 'changed' | 'diverged' | 'new_ids' | 'fd' | 'rx' | 'tx';
 type InspectorTab = 'states' | 'matrix' | 'signal_types' | 'correlations';
 
 export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
@@ -593,13 +602,15 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         if (!hasPulse && !isDiverged) continue;
       } else if (filterMode === 'new_ids') {
         if (!frame.isNewId) continue;
+      } else if (filterMode === 'fd') {
+        if (!frame.isFd && frame.data.length <= 8) continue;
       } else if (filterMode === 'rx') {
         if (frame.direction !== 'RX') continue;
       } else if (filterMode === 'tx') {
         if (frame.direction !== 'TX') continue;
       }
 
-      // Enhanced Multi-Search (comma/space separated, D1-D8 bytes, data hex, IDs)
+      // Enhanced Multi-Search (comma/space separated, D1-D64 bytes, data hex, IDs)
       if (!matchSearchQuery(searchTokens, frame)) continue;
 
       entries.push({ frame, annotation, originalIndex: i });
@@ -675,6 +686,10 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           name: f.name,
           bus: f.bus,
           dlc: f.dlc,
+          rawDlc: f.rawDlc ?? lengthToDlc(f.data.length),
+          isFd: f.isFd || f.data.length > 8,
+          brs: f.brs,
+          esi: f.esi,
           data: f.data,
           prevData: f.prevData,
           changedBytes: effChanged,
@@ -711,6 +726,11 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
         existing.prevData = existing.data;
         existing.data = f.data;
+        existing.dlc = f.dlc;
+        existing.rawDlc = f.rawDlc ?? lengthToDlc(f.data.length);
+        existing.isFd = Boolean(f.isFd || f.data.length > 8);
+        existing.brs = f.brs;
+        existing.esi = f.esi;
         existing.changedBytes = changedBytes;
         existing.changedBits = changedBits;
         existing.byteDeltas = byteDeltas;
@@ -731,7 +751,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       lastDeltaSec: Number((currentTime - r.timestamp).toFixed(2)),
     }));
 
-    // Apply search filter using the unified multi-search and D1-D8 matcher
+    // Apply search filter using the unified multi-search and D1-D64 matcher
     if (searchTokens.length > 0) {
       list = list.filter(r => matchSearchQuery(searchTokens, r));
     }
@@ -741,6 +761,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       list = list.filter(r => r.changedBytes.some(Boolean));
     } else if (filterMode === 'new_ids') {
       list = list.filter(r => r.isNewId);
+    } else if (filterMode === 'fd') {
+      list = list.filter(r => r.isFd || r.data.length > 8);
     }
 
     // Sort with smart secondary tie-breaker (CAN ID numerical order)
@@ -760,18 +782,45 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     return list;
   }, [frames, behaviorAnalysis, searchTokens, filterMode, snifferSortBy, snifferSortAsc]);
 
-  // SavvyLens Trace Virtualization Calculation
-  const ROW_HEIGHT = 38;
+  // SavvyLens Variable-Height Trace Virtualization (Handles 8-byte Classic and 12–64-byte wrapped CAN FD rows)
+  const estimateTraceRowHeight = useCallback((frame: CANFrame) => {
+    const byteRows = Math.max(1, Math.ceil(Math.max(1, frame.data.length) / 8));
+    return byteRows === 1 ? 38 : 16 + byteRows * 28;
+  }, []);
+
+  const rowOffsets = useMemo(() => {
+    const offsets = new Float64Array(filteredTraceEntries.length + 1);
+    let acc = 0;
+    for (let i = 0; i < filteredTraceEntries.length; i++) {
+      offsets[i] = acc;
+      acc += estimateTraceRowHeight(filteredTraceEntries[i].frame);
+    }
+    offsets[filteredTraceEntries.length] = acc;
+    return offsets;
+  }, [filteredTraceEntries, estimateTraceRowHeight]);
+
   const totalRows = filteredTraceEntries.length;
-  const visibleCount = Math.ceil(containerHeight / ROW_HEIGHT);
-  const bufferCount = 8;
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - bufferCount);
-  const endIndex = Math.min(totalRows, Math.floor(scrollTop / ROW_HEIGHT) + visibleCount + bufferCount);
+  const totalHeight = rowOffsets[totalRows] || 0;
+  const bufferCount = 6;
+
+  const findRowAtScroll = useCallback((y: number): number => {
+    let lo = 0;
+    let hi = totalRows;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (rowOffsets[mid + 1] <= y) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }, [rowOffsets, totalRows]);
+
+  const startIndex = Math.max(0, findRowAtScroll(scrollTop) - bufferCount);
+  const endIndex = Math.min(totalRows, findRowAtScroll(scrollTop + containerHeight) + bufferCount + 1);
   const visibleEntries = useMemo(() => {
     return filteredTraceEntries.slice(startIndex, endIndex);
   }, [filteredTraceEntries, startIndex, endIndex]);
-  const topPadding = startIndex * ROW_HEIGHT;
-  const bottomPadding = Math.max(0, (totalRows - endIndex) * ROW_HEIGHT);
+  const topPadding = rowOffsets[startIndex] || 0;
+  const bottomPadding = Math.max(0, totalHeight - (rowOffsets[endIndex] || 0));
 
   // Keep selected frame centered when search, filters, sorting, or view mode changes
   const lastCenterKeyRef = React.useRef<string>('');
@@ -794,7 +843,9 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         );
 
         if (idx >= 0) {
-          const targetScroll = Math.max(0, idx * ROW_HEIGHT - containerHeight / 2 + ROW_HEIGHT / 2);
+          const rowTop = rowOffsets[idx] || 0;
+          const rowH = (rowOffsets[idx + 1] || rowTop + 38) - rowTop;
+          const targetScroll = Math.max(0, rowTop - containerHeight / 2 + rowH / 2);
           tableContainerRef.current.scrollTop = targetScroll;
           setAutoScroll(false); // Pause auto-scroll so the viewport stays centered on the selected message
         }
@@ -804,7 +855,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         );
 
         if (rowIdx >= 0) {
-          const rowHeight = 42;
+          const rowHeight = 46;
           const targetScroll = Math.max(0, rowIdx * rowHeight - containerHeight / 2 + rowHeight / 2);
           snifferContainerRef.current.scrollTop = targetScroll;
         }
@@ -823,7 +874,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     selectedFrame,
     filteredFrames,
     aggregatedSnifferRows,
-    containerHeight
+    containerHeight,
+    rowOffsets
   ]);
 
   // Auto-scroll handler for Trace mode
@@ -1021,7 +1073,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
               <input
                 id="savvylens-search-input"
                 type="text"
-                placeholder="Quick search: 0x120, D1:24, data:DE AD, ASCII..."
+                placeholder="Quick search: 0x2A0, D10:3C, data:DE AD, ASCII..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-8 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 font-mono"
@@ -1142,7 +1194,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
             </div>
 
             {/* SavvyLens Quick Filter Pills */}
-            <div className="flex items-center space-x-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800 text-xs">
+            <div className="flex flex-wrap items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800 text-xs">
               <button
                 onClick={() => setFilterMode('all')}
                 className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
@@ -1176,6 +1228,17 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
               >
                 <Sparkles className="w-3 h-3" />
                 <span>New IDs</span>
+              </button>
+              <button
+                onClick={() => setFilterMode('fd')}
+                title="Show only CAN FD frames (up to 64-byte payloads)"
+                className={`px-2 py-1 rounded-lg font-mono font-semibold transition cursor-pointer ${
+                  filterMode === 'fd' 
+                    ? 'bg-cyan-600 text-white shadow-xs' 
+                    : 'text-slate-400 hover:text-cyan-300'
+                }`}
+              >
+                FD
               </button>
               <button
                 onClick={() => setFilterMode('rx')}
@@ -1213,7 +1276,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           </div>
 
           {/* Actions & Toggles */}
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setHighlightChanges(!highlightChanges)}
               title="SavvyLens: Toggle highlighting of changed data bits and bytes"
@@ -1460,14 +1523,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         {/* Dynamic Display: Sniffer Mode (Grouped by ID) or Trace Mode (Virtualized Chronological Stream) */}
         {viewMode === 'sniffer' ? (
           <div ref={snifferContainerRef} className="flex-1 overflow-auto">
-            <table className="w-full text-left border-collapse font-mono text-xs">
+            <table className="min-w-full w-max text-left border-collapse font-mono text-xs">
               <thead className="bg-slate-900/95 text-slate-400 sticky top-0 border-b border-slate-800 select-none z-10">
                 <tr>
-                  <th className="py-2.5 px-3 font-medium">CAN ID</th>
-                  <th className="py-2.5 px-3 font-medium">Message Name</th>
-                  <th className="py-2.5 px-3 font-medium">Bus</th>
-                  <th className="py-2.5 px-3 font-medium">DLC</th>
-                  <th className="py-2.5 px-3 font-medium">Data Bytes (D1–D8) with Live Deltas</th>
+                  <th className="py-2.5 px-3 font-medium whitespace-nowrap">CAN ID</th>
+                  <th className="py-2.5 px-3 font-medium whitespace-nowrap">Message Name</th>
+                  <th className="py-2.5 px-3 font-medium whitespace-nowrap">Bus</th>
+                  <th className="py-2.5 px-3 font-medium whitespace-nowrap">DLC</th>
+                  <th className="py-2.5 px-3 font-medium min-w-[280px] whitespace-nowrap">Data Bytes (D1–D64) with Live Deltas</th>
                   <th className="py-2.5 px-3 font-medium">ASCII</th>
                   <th className="py-2.5 px-3 font-medium text-right">Period</th>
                   <th className="py-2.5 px-3 font-medium text-right">Freq</th>
@@ -1518,37 +1581,68 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             : 'hover:bg-slate-900/60'
                         }`}
                       >
-                        <td className="py-2 px-3 font-bold text-blue-400 flex items-center space-x-1.5 font-mono tabular-nums">
-                          <span>{row.id}</span>
-                          {row.isNewId && (
-                            <span className="text-[10px] font-sans text-indigo-300 font-semibold">
-                              NEW
-                            </span>
-                          )}
-                          {showCadenceCue && (
-                            <span
-                              className="text-[10px] font-mono text-cyan-300 font-semibold"
-                              title={`${summary?.cadenceShiftCount} cadence shift event(s) detected on ${row.id}`}
-                            >
-                              Δt
-                            </span>
-                          )}
-                          {showBurstCue && (
-                            <span
-                              className="text-[10px] font-mono text-indigo-300 font-semibold"
-                              title={`${summary?.repeatBurstCount} repeat burst(s) detected on ${row.id}`}
-                            >
-                              {summary?.latestBurstRunLength ?? behaviorConfig.burst.minRepeats}×
-                            </span>
-                          )}
+                        <td className="py-2 px-3 align-top font-bold text-blue-400 font-mono tabular-nums">
+                          <div className="flex items-center flex-wrap gap-1">
+                            <span>{row.id}</span>
+                            {row.isFd && (
+                              <span
+                                className="text-[9px] px-1 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold leading-none"
+                                title={`CAN FD frame (${row.data.length} bytes, DLC ${row.rawDlc ?? lengthToDlc(row.data.length)})`}
+                              >
+                                FD
+                              </span>
+                            )}
+                            {row.brs && (
+                              <span
+                                className="text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/40 font-mono font-bold leading-none"
+                                title="Bit Rate Switch (BRS) enabled — faster data-phase bitrate"
+                              >
+                                BRS
+                              </span>
+                            )}
+                            {row.esi && (
+                              <span
+                                className="text-[9px] px-1 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono font-bold leading-none"
+                                title="Error State Indicator (ESI) — transmitter in error-passive state"
+                              >
+                                ESI
+                              </span>
+                            )}
+                            {row.isNewId && (
+                              <span className="text-[10px] font-sans text-indigo-300 font-semibold">
+                                NEW
+                              </span>
+                            )}
+                            {showCadenceCue && (
+                              <span
+                                className="text-[10px] font-mono text-cyan-300 font-semibold"
+                                title={`${summary?.cadenceShiftCount} cadence shift event(s) detected on ${row.id}`}
+                              >
+                                Δt
+                              </span>
+                            )}
+                            {showBurstCue && (
+                              <span
+                                className="text-[10px] font-mono text-indigo-300 font-semibold"
+                                title={`${summary?.repeatBurstCount} repeat burst(s) detected on ${row.id}`}
+                              >
+                                {summary?.latestBurstRunLength ?? behaviorConfig.burst.minRepeats}×
+                              </span>
+                            )}
+                          </div>
                         </td>
-                        <td className="py-2 px-3 text-slate-200 font-sans font-medium">{row.name || 'Unknown'}</td>
-                        <td className="py-2 px-3 text-slate-300">can{row.bus}</td>
-                        <td className="py-2 px-3 text-slate-400 tabular-nums">{row.dlc}</td>
+                        <td className="py-2 px-3 align-top text-slate-200 font-sans font-medium">{row.name || 'Unknown'}</td>
+                        <td className="py-2 px-3 align-top text-slate-300">can{row.bus}</td>
+                        <td
+                          className="py-2 px-3 align-top text-slate-400 tabular-nums whitespace-nowrap"
+                          title={row.isFd ? `${row.data.length} bytes (CAN FD DLC ${row.rawDlc ?? lengthToDlc(row.data.length)})` : `${row.dlc} bytes`}
+                        >
+                          <span className={row.isFd ? 'text-cyan-300 font-semibold' : ''}>{row.dlc}</span>
+                        </td>
 
                         {/* Sniffer Payload with Live Byte Deltas, Known-Noise Suppression & Right-Click Mute */}
-                        <td className="py-2 px-3 tracking-wider">
-                          <div className="flex items-center space-x-1.5 font-mono">
+                        <td className="py-2 px-3 align-top tracking-wider min-w-[280px]">
+                          <div className={row.data.length > 8 ? 'grid grid-cols-[repeat(8,minmax(30px,auto))] gap-1 font-mono w-max' : 'flex items-center gap-1.5 font-mono w-max'}>
                             {row.data.map((byte, bIdx) => {
                               const isSuppressed = suppressedSet.has(bIdx);
                               const isCounterMasked = counterMaskedSet.has(bIdx);
@@ -1614,13 +1708,13 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           </div>
                         </td>
 
-                        <td className="py-2 px-3 text-slate-400 font-sans">{row.ascii}</td>
-                        <td className={`py-2 px-3 text-right font-mono tabular-nums ${showCadenceCue ? 'text-cyan-300 font-semibold' : 'text-slate-300'}`}>
+                        <td className="py-2 px-3 align-top text-slate-400 font-sans max-w-[140px] truncate" title={row.ascii}>{row.ascii}</td>
+                        <td className={`py-2 px-3 align-top text-right font-mono tabular-nums ${showCadenceCue ? 'text-cyan-300 font-semibold' : 'text-slate-300'}`}>
                           {row.periodMs > 0 ? `${row.periodMs.toFixed(1)}ms` : '—'}
                         </td>
-                        <td className="py-2 px-3 text-right text-slate-300 font-mono tabular-nums">{row.freqHz > 0 ? `${row.freqHz}Hz` : '—'}</td>
-                        <td className="py-2 px-3 text-right text-slate-400 tabular-nums">{row.count.toLocaleString()}</td>
-                        <td className="py-2 px-3 text-right text-slate-500 font-mono tabular-nums text-[11px]">
+                        <td className="py-2 px-3 align-top text-right text-slate-300 font-mono tabular-nums">{row.freqHz > 0 ? `${row.freqHz}Hz` : '—'}</td>
+                        <td className="py-2 px-3 align-top text-right text-slate-400 tabular-nums">{row.count.toLocaleString()}</td>
+                        <td className="py-2 px-3 align-top text-right text-slate-500 font-mono tabular-nums text-[11px]">
                           {row.lastDeltaSec < 1 ? '<1s' : `${row.lastDeltaSec.toFixed(1)}s`}
                         </td>
                       </tr>
@@ -1633,7 +1727,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         ) : (
           /* TRACE VIEW: Virtualized Chronological 60 FPS Stream */
           <div ref={tableContainerRef} onScroll={handleScroll} className="flex-1 overflow-auto">
-            <table className="w-full text-left border-collapse font-mono text-xs">
+            <table className="min-w-full w-max text-left border-collapse font-mono text-xs">
               <thead className="bg-slate-900/95 text-slate-400 sticky top-0 border-b border-slate-800 select-none z-10">
                 <tr>
                   <th 
@@ -1687,8 +1781,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   >
                     DLC {traceSortBy === 'dlc' && (traceSortAsc ? '▲' : '▼')}
                   </th>
-                  <th className="py-2.5 px-3 font-medium">Data Bytes (D1–D8)</th>
-                  <th className="py-2.5 px-3 font-medium">ASCII</th>
+                  <th className="py-2.5 px-3 font-medium min-w-[280px] whitespace-nowrap">Data Bytes (D1–D64)</th>
+                  <th className="py-2.5 px-3 font-medium whitespace-nowrap">ASCII</th>
                   <th 
                     onClick={() => {
                       if (traceSortBy === 'count') setTraceSortAsc(!traceSortAsc);
@@ -1779,36 +1873,67 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               <span className="ml-1.5 text-[10px] text-slate-500 font-sans">ctx</span>
                             )}
                           </td>
-                          <td className="py-2 px-3 text-slate-300">can{frame.bus}</td>
-                          <td className="py-2 px-3">
+                          <td className="py-2 px-3 align-top text-slate-300">can{frame.bus}</td>
+                          <td className="py-2 px-3 align-top">
                             {frame.direction === 'TX' ? (
                               <span className="flex items-center text-amber-400 font-bold"><ArrowUpRight className="w-3 h-3 mr-0.5" /> TX</span>
                             ) : (
                               <span className="flex items-center text-emerald-400 font-medium"><ArrowDownLeft className="w-3 h-3 mr-0.5" /> RX</span>
                             )}
                           </td>
-                          <td className="py-2 px-3 font-bold text-blue-400 flex items-center space-x-1.5 font-mono tabular-nums">
-                            <span>{frame.id}</span>
-                            {frame.isNewId && (
-                              <span className="text-[10px] font-sans text-indigo-300 font-semibold">
-                                NEW
-                              </span>
-                            )}
-                            {showBurstTint && (
-                              <span
-                                className="text-[10px] font-mono text-indigo-300 font-semibold"
-                                title={`E-GMP repeat burst (${annotation.burstRunLength}× identical non-counter command frames)`}
-                              >
-                                {annotation.burstRunLength}×
-                              </span>
-                            )}
+                          <td className="py-2 px-3 align-top font-bold text-blue-400 font-mono tabular-nums">
+                            <div className="flex items-center flex-wrap gap-1">
+                              <span>{frame.id}</span>
+                              {(frame.isFd || frame.data.length > 8) && (
+                                <span
+                                  className="text-[9px] px-1 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold leading-none"
+                                  title={`CAN FD frame (${frame.data.length} bytes, DLC ${frame.rawDlc ?? lengthToDlc(frame.data.length)})`}
+                                >
+                                  FD
+                                </span>
+                              )}
+                              {frame.brs && (
+                                <span
+                                  className="text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/40 font-mono font-bold leading-none"
+                                  title="Bit Rate Switch (BRS)"
+                                >
+                                  BRS
+                                </span>
+                              )}
+                              {frame.esi && (
+                                <span
+                                  className="text-[9px] px-1 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono font-bold leading-none"
+                                  title="Error State Indicator (ESI)"
+                                >
+                                  ESI
+                                </span>
+                              )}
+                              {frame.isNewId && (
+                                <span className="text-[10px] font-sans text-indigo-300 font-semibold">
+                                  NEW
+                                </span>
+                              )}
+                              {showBurstTint && (
+                                <span
+                                  className="text-[10px] font-mono text-indigo-300 font-semibold"
+                                  title={`E-GMP repeat burst (${annotation.burstRunLength}× identical non-counter command frames)`}
+                                >
+                                  {annotation.burstRunLength}×
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td className="py-2 px-3 text-slate-200 font-sans font-medium">{frame.name || 'Unknown'}</td>
-                          <td className="py-2 px-3 text-slate-400 tabular-nums">{frame.dlc}</td>
+                          <td className="py-2 px-3 align-top text-slate-200 font-sans font-medium">{frame.name || 'Unknown'}</td>
+                          <td
+                            className="py-2 px-3 align-top text-slate-400 tabular-nums whitespace-nowrap"
+                            title={frame.isFd || frame.data.length > 8 ? `${frame.data.length} bytes (CAN FD DLC ${frame.rawDlc ?? lengthToDlc(frame.data.length)})` : `${frame.dlc} bytes`}
+                          >
+                            <span className={frame.isFd || frame.data.length > 8 ? 'text-cyan-300 font-semibold' : ''}>{frame.dlc}</span>
+                          </td>
 
                           {/* SavvyLens Byte D1-D64 Highlighting, Known-Noise Suppression & Right-Click Mute */}
-                          <td className="py-2 px-3 tracking-wider">
-                            <div className="flex items-center space-x-1.5 font-mono">
+                          <td className="py-2 px-3 align-top tracking-wider min-w-[280px]">
+                            <div className={frame.data.length > 8 ? 'grid grid-cols-[repeat(8,minmax(30px,auto))] gap-1 font-mono w-max' : 'flex items-center gap-1.5 font-mono w-max'}>
                               {frame.data.map((byte, bIdx) => {
                                 const isSuppressed = suppressedSet.has(bIdx);
                                 const isCounterMasked = counterMaskedSet.has(bIdx);
@@ -1881,8 +2006,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             </div>
                           </td>
 
-                          <td className="py-2 px-3 text-slate-400 font-sans">{frame.ascii}</td>
-                          <td className="py-2 px-3 text-right text-slate-400 tabular-nums">{frame.count}</td>
+                          <td className="py-2 px-3 align-top text-slate-400 font-sans max-w-[140px] truncate" title={frame.ascii}>{frame.ascii}</td>
+                          <td className="py-2 px-3 align-top text-right text-slate-400 tabular-nums">{frame.count}</td>
                         </tr>
                       );
                     })}
@@ -2091,8 +2216,39 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 <span className="font-mono text-slate-300">can{selectedFrame.bus} ({selectedFrame.direction || 'RX'})</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-400">Payload DLC:</span>
-                <span className="font-mono text-slate-300">{selectedFrame.dlc} bytes</span>
+                <span className="text-slate-400">Frame Format:</span>
+                <div className="flex items-center space-x-1.5 font-mono">
+                  {selectedFrame.isFd || selectedFrame.data.length > 8 ? (
+                    <>
+                      <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[10px] font-bold">
+                        CAN FD
+                      </span>
+                      {selectedFrame.brs && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
+                          BRS
+                        </span>
+                      )}
+                      {selectedFrame.esi && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">
+                          ESI
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-slate-300">Classic CAN</span>
+                  )}
+                </div>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Payload Length:</span>
+                <span className="font-mono text-slate-300">
+                  {selectedFrame.data.length} bytes
+                  {(selectedFrame.isFd || selectedFrame.data.length > 8) && (
+                    <span className="text-cyan-400 ml-1">
+                      (DLC {selectedFrame.rawDlc ?? lengthToDlc(selectedFrame.data.length)})
+                    </span>
+                  )}
+                </span>
               </div>
             </div>
 
@@ -2128,7 +2284,9 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
               <div className="bg-slate-950 p-3 rounded-xl border border-indigo-500/40 space-y-2.5 shadow-sm">
                 <div className="flex items-center justify-between text-indigo-300 font-bold text-xs pb-1 border-b border-slate-800">
                   <span>Map {selectedFrame.id} as Bookmark Trigger</span>
-                  <span className="text-[10px] text-slate-400">D1–D8</span>
+                  <span className="text-[10px] text-slate-400">
+                    D1–D{Math.min(64, Math.max(8, selectedFrame.data.length))}
+                  </span>
                 </div>
 
                 <div>
@@ -2144,13 +2302,15 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">Target Byte (D1–D8)</label>
+                    <label className="block text-[10px] text-slate-400 mb-1">
+                      Target Byte (D1–D{Math.min(64, Math.max(8, selectedFrame.data.length))})
+                    </label>
                     <select
                       value={mapByteChoice}
                       onChange={e => setMapByteChoice(Number(e.target.value))}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
                     >
-                      {[1, 2, 3, 4, 5, 6, 7, 8].map(n => {
+                      {Array.from({ length: Math.min(64, Math.max(8, selectedFrame.data.length)) }, (_, i) => i + 1).map(n => {
                         const bVal = selectedFrame.data[n - 1];
                         const hexVal = bVal !== undefined ? ` (0x${bVal.toString(16).toUpperCase().padStart(2, '0')})` : '';
                         return (
@@ -2327,8 +2487,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               </div>
                             </div>
 
-                            {/* D1-D8 Byte Visualizer with Difference Highlighting */}
-                            <div className="flex items-center space-x-1 font-mono">
+                            {/* D1-D64 Byte Visualizer with Difference Highlighting */}
+                            <div className={stateItem.frame.data.length > 8 ? 'grid grid-cols-8 gap-1 font-mono' : 'flex items-center space-x-1 font-mono'}>
                               {stateItem.frame.data.map((byte, bIdx) => {
                                 const differs = stateItem.changedBytesFromSelected[bIdx];
                                 const hexStr = byte.toString(16).toUpperCase().padStart(2, '0');
@@ -2369,7 +2529,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center space-x-1 font-mono">
+                      <div className={selectedFrame.data.length > 8 ? 'grid grid-cols-8 gap-1 font-mono' : 'flex items-center space-x-1 font-mono'}>
                         {selectedFrame.data.map((byte, bIdx) => {
                           const hexStr = byte.toString(16).toUpperCase().padStart(2, '0');
                           return (
@@ -2430,8 +2590,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               </div>
                             </div>
 
-                            {/* D1-D8 Byte Visualizer */}
-                            <div className="flex items-center space-x-1 font-mono">
+                            {/* D1-D64 Byte Visualizer */}
+                            <div className={stateItem.frame.data.length > 8 ? 'grid grid-cols-8 gap-1 font-mono' : 'flex items-center space-x-1 font-mono'}>
                               {stateItem.frame.data.map((byte, bIdx) => {
                                 const differs = stateItem.changedBytesFromSelected[bIdx];
                                 const hexStr = byte.toString(16).toUpperCase().padStart(2, '0');
@@ -2476,84 +2636,92 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   </div>
                 )}
 
-                {/* MODE 2: High-Density Matrix Diff Table View */}
-                {stateViewMode === 'table' && (
-                  <div className="bg-slate-950 rounded-xl border border-slate-800 overflow-x-auto">
-                    <table className="w-full text-left font-mono text-[10px]">
-                      <thead>
-                        <tr className="border-b border-slate-800 text-slate-400 bg-slate-900/60">
-                          <th className="py-2 px-2">State</th>
-                          <th className="py-2 px-2">Delta</th>
-                          {[1, 2, 3, 4, 5, 6, 7, 8].map(n => (
-                            <th key={n} className="py-2 px-1 text-center">D{n}</th>
-                          ))}
-                          <th className="py-2 px-2">ASCII</th>
-                          <th className="py-2 px-1 text-right">Jump</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/60">
-                        {[...messageStates.prevStates, messageStates.currentState!, ...messageStates.nextStates].map((item) => {
-                          const isCurrent = item.relativeOffset === 0;
-                          return (
-                            <tr
-                              key={item.relativeOffset}
-                              className={`transition ${
-                                isCurrent
-                                  ? 'bg-blue-950/40 text-white font-bold'
-                                  : 'hover:bg-slate-900/80 text-slate-300'
-                              }`}
-                            >
-                              <td className="py-1.5 px-2 font-bold whitespace-nowrap">
-                                {isCurrent ? (
-                                  <span className="text-blue-400 font-extrabold">[0] Current</span>
-                                ) : item.relativeOffset > 0 ? (
-                                  <span className="text-emerald-400">+{item.relativeOffset}</span>
-                                ) : (
-                                  <span className="text-slate-400">{item.relativeOffset}</span>
-                                )}
-                              </td>
-                              <td className="py-1.5 px-2 whitespace-nowrap text-slate-400">
-                                {item.relativeOffset === 0 ? '0.0 ms' : `${item.deltaMs > 0 ? '+' : ''}${item.deltaMs} ms`}
-                              </td>
-                              {item.frame.data.map((b, bIdx) => {
-                                const differs = !isCurrent && item.changedBytesFromSelected[bIdx];
-                                return (
-                                  <td
-                                    key={bIdx}
-                                    className={`py-1.5 px-1 text-center font-mono ${
-                                      differs
-                                        ? 'bg-amber-500/20 text-amber-300 font-bold'
-                                        : isCurrent
-                                        ? 'text-blue-200'
-                                        : 'text-slate-300'
-                                    }`}
-                                  >
-                                    {b.toString(16).toUpperCase().padStart(2, '0')}
-                                  </td>
-                                );
-                              })}
-                              <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap">
-                                {item.frame.ascii}
-                              </td>
-                              <td className="py-1.5 px-1 text-right">
-                                {isCurrent ? (
-                                  <span className="text-[9px] text-blue-400 font-semibold">Active</span>
-                                ) : (
-                                  <button
-                                    onClick={() => handleSelectFrame(item.frame)}
-                                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 border border-slate-800 text-[9px] cursor-pointer"
-                                  >
-                                    Jump
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                {/* MODE 2: High-Density Matrix Diff Table View (Dynamic D1–D64 columns) */}
+                {stateViewMode === 'table' && (() => {
+                  const allStates = [...messageStates.prevStates, messageStates.currentState!, ...messageStates.nextStates];
+                  const maxStateBytes = Math.min(64, Math.max(8, ...allStates.map(s => s.frame.data.length)));
+                  const colIndices = Array.from({ length: maxStateBytes }, (_, idx) => idx);
+                  return (
+                    <div className="bg-slate-950 rounded-xl border border-slate-800 overflow-x-auto">
+                      <table className="w-full text-left font-mono text-[10px]">
+                        <thead>
+                          <tr className="border-b border-slate-800 text-slate-400 bg-slate-900/60">
+                            <th className="py-2 px-2">State</th>
+                            <th className="py-2 px-2">Delta</th>
+                            {colIndices.map(bIdx => (
+                              <th key={bIdx} className="py-2 px-1 text-center">D{bIdx + 1}</th>
+                            ))}
+                            <th className="py-2 px-2">ASCII</th>
+                            <th className="py-2 px-1 text-right">Jump</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/60">
+                          {allStates.map((item) => {
+                            const isCurrent = item.relativeOffset === 0;
+                            return (
+                              <tr
+                                key={item.relativeOffset}
+                                className={`transition ${
+                                  isCurrent
+                                    ? 'bg-blue-950/40 text-white font-bold'
+                                    : 'hover:bg-slate-900/80 text-slate-300'
+                                }`}
+                              >
+                                <td className="py-1.5 px-2 font-bold whitespace-nowrap">
+                                  {isCurrent ? (
+                                    <span className="text-blue-400 font-extrabold">[0] Current</span>
+                                  ) : item.relativeOffset > 0 ? (
+                                    <span className="text-emerald-400">+{item.relativeOffset}</span>
+                                  ) : (
+                                    <span className="text-slate-400">{item.relativeOffset}</span>
+                                  )}
+                                </td>
+                                <td className="py-1.5 px-2 whitespace-nowrap text-slate-400">
+                                  {item.relativeOffset === 0 ? '0.0 ms' : `${item.deltaMs > 0 ? '+' : ''}${item.deltaMs} ms`}
+                                </td>
+                                {colIndices.map((bIdx) => {
+                                  const b = item.frame.data[bIdx];
+                                  const differs = !isCurrent && item.changedBytesFromSelected[bIdx];
+                                  return (
+                                    <td
+                                      key={bIdx}
+                                      className={`py-1.5 px-1 text-center font-mono ${
+                                        b === undefined
+                                          ? 'text-slate-600'
+                                          : differs
+                                          ? 'bg-amber-500/20 text-amber-300 font-bold'
+                                          : isCurrent
+                                          ? 'text-blue-200'
+                                          : 'text-slate-300'
+                                      }`}
+                                    >
+                                      {b !== undefined ? b.toString(16).toUpperCase().padStart(2, '0') : '—'}
+                                    </td>
+                                  );
+                                })}
+                                <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap max-w-[140px] truncate" title={item.frame.ascii}>
+                                  {item.frame.ascii}
+                                </td>
+                                <td className="py-1.5 px-1 text-right">
+                                  {isCurrent ? (
+                                    <span className="text-[9px] text-blue-400 font-semibold">Active</span>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleSelectFrame(item.frame)}
+                                      className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 border border-slate-800 text-[9px] cursor-pointer"
+                                    >
+                                      Jump
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -2564,7 +2732,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   <div className="text-slate-300 font-semibold mb-2 flex items-center justify-between">
                     <span className="flex items-center space-x-1.5">
                       <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
-                      <span>SavvyLens 8x8 Bit Matrix</span>
+                      <span>SavvyLens {selectedFrame.data.length}×8 Bit Matrix ({selectedFrame.data.length * 8} bits)</span>
                     </span>
                     <span className="text-[10px] text-amber-400 font-medium">Highlighting Toggled Bits</span>
                   </div>
@@ -2616,26 +2784,46 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   </div>
                 </div>
 
-                {/* DBC Decoded Signals */}
+                {/* DBC Decoded Signals (Real 512-bit Intel & Motorola Extractor) */}
                 {matchedDbcMsg ? (
                   <div>
                     <div className="text-slate-300 font-semibold mb-2 flex items-center justify-between">
-                      <span>DBC Decoded Signals</span>
+                      <span className="flex items-center space-x-1.5">
+                        <span>DBC Decoded Signals</span>
+                        {matchedDbcMsg.isFd && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-mono">
+                            CAN FD
+                          </span>
+                        )}
+                      </span>
                       <span className="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/20">Matched</span>
                     </div>
                     <div className="space-y-2">
                       {matchedDbcMsg.signals.map((sig, sIdx) => {
-                        const rawVal = (selectedFrame.data[0] || 0) + ((selectedFrame.data[1] || 0) << 8);
-                        const scaled = rawVal * sig.factor + sig.offset;
+                        const decoded = decodeDbcSignal(selectedFrame.data, sig);
+                        const span = getSignalByteSpan(sig);
+                        const byteLabel = span.startByte === span.endByte
+                          ? `D${span.startByte}`
+                          : `D${span.startByte}–D${span.endByte}`;
+                        const decimals = Number.isInteger(sig.factor) && Number.isInteger(sig.offset) ? 0 : 2;
                         return (
                           <div key={sIdx} className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
-                            <div className="flex justify-between font-medium text-slate-200">
-                              <span>{sig.name}</span>
-                              <span className="text-blue-400 font-mono">{scaled.toFixed(2)} {sig.unit}</span>
+                            <div className="flex justify-between items-center font-medium text-slate-200">
+                              <span className="flex items-center space-x-1.5">
+                                <span>{sig.name}</span>
+                                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800">
+                                  {byteLabel}
+                                </span>
+                              </span>
+                              <span className="text-blue-400 font-mono font-bold">
+                                {decoded.physical.toFixed(decimals)} {sig.unit}
+                              </span>
                             </div>
-                            <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
-                              <span>Bits {sig.startBit} - {sig.startBit + sig.length}</span>
-                              <span>Range: {sig.min} to {sig.max} {sig.unit}</span>
+                            <div className="text-[10px] text-slate-400 mt-1 flex justify-between font-mono">
+                              <span>
+                                Bit {sig.startBit}|{sig.length} ({sig.isBigEndian ? 'Motorola' : 'Intel'}{sig.isSigned ? ', Signed' : ''})
+                              </span>
+                              <span>Raw: {decoded.raw} | Range: {sig.min}..{sig.max}</span>
                             </div>
                           </div>
                         );
@@ -2874,10 +3062,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
             {/* Bottom Send Action */}
             <button
-              onClick={() => onSendCustomFrame(selectedFrame.id, selectedFrame.data)}
-              className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-medium rounded-xl transition border border-slate-700 text-xs"
+              onClick={() => onSendCustomFrame(selectedFrame.id, selectedFrame.data, {
+                isFd: selectedFrame.isFd || selectedFrame.data.length > 8,
+                brs: selectedFrame.brs,
+                esi: selectedFrame.esi,
+              })}
+              className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-medium rounded-xl transition border border-slate-700 text-xs cursor-pointer"
             >
-              Resend Frame ({selectedFrame.id})
+              Resend {selectedFrame.isFd || selectedFrame.data.length > 8 ? 'CAN FD ' : ''}Frame ({selectedFrame.id})
             </button>
           </div>
         </div>

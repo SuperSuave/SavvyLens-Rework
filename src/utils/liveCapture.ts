@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { CANFrame, ConnectionConfig } from '../types';
+import { GvretStreamParser, parseWebSocketJsonFrame, formatBitrate } from './canFd';
 
 interface GvretTcpPluginInterface {
   connect(options: { ip: string; port: number }): Promise<void>;
@@ -14,6 +15,7 @@ export class LiveHardwareStreamer {
   private tcpListener: any = null;
   private reconnectTimer: any = null;
   private isRunning = false;
+  private binaryParser = new GvretStreamParser();
 
   constructor(
     private connection: ConnectionConfig,
@@ -21,9 +23,18 @@ export class LiveHardwareStreamer {
     private onError: (msg: string) => void
   ) {}
 
+  private describeSpeed(): string {
+    if (this.connection.canFdEnabled) {
+      const dataSpeed = formatBitrate(this.connection.dataBitrate || 2000000);
+      return `${formatBitrate(this.connection.baudRate)} / ${dataSpeed} CAN FD`;
+    }
+    return `${formatBitrate(this.connection.baudRate)} Classic CAN`;
+  }
+
   public start() {
     if (this.isRunning) return;
     this.isRunning = true;
+    this.binaryParser.reset();
 
     const ip = this.connection.ipAddress || '192.168.4.1';
     const port = this.connection.tcpPort || 23; // SuperSuave/can-do defaults to port 23 for raw TCP GVRET stream
@@ -41,23 +52,23 @@ export class LiveHardwareStreamer {
   }
 
   private async startTcpAndroid(ip: string, port: number) {
-    this.onError(`Connecting via Native Android TCP to CAN-Do device at ${ip}:${port}...`);
+    this.onError(`Connecting via Native Android TCP to ${ip}:${port} (${this.describeSpeed()})...`);
     try {
       this.tcpListener = await GvretTcp.addListener('onTcpData', (event: { data: number[] }) => {
         if (event && event.data) {
           const uint8 = new Uint8Array(event.data);
-          this.parseBinaryData(uint8.buffer);
+          this.parseBinaryData(uint8);
         }
       });
       await GvretTcp.connect({ ip, port });
-      this.onError(`Connected to Android native TCP socket at ${ip}:${port}`);
+      this.onError(`Connected to Android native TCP socket at ${ip}:${port} (${this.describeSpeed()})`);
     } catch (e: any) {
       this.onError(`Android TCP connection error: ${e?.message || e}`);
     }
   }
 
   private startTcpElectron(ip: string, port: number) {
-    this.onError(`Connecting via Electron raw TCP to CAN-Do device at ${ip}:${port}...`);
+    this.onError(`Connecting via Electron raw TCP to ${ip}:${port} (${this.describeSpeed()})...`);
     try {
       const electronAPI = (window as any).electronAPI;
       if (electronAPI && electronAPI.connectTcp) {
@@ -78,36 +89,23 @@ export class LiveHardwareStreamer {
   private startWebSocket(ip: string, port: number) {
     const targetPort = port === 23 ? 80 : port;
     const wsUrl = (targetPort === 80 || !targetPort) ? `ws://${ip}/ws` : `ws://${ip}:${targetPort}/ws`;
-    this.onError(`Connecting via WebSocket to ${wsUrl}...`);
+    this.onError(`Connecting via WebSocket to ${wsUrl} (${this.describeSpeed()})...`);
 
     try {
       this.ws = new WebSocket(wsUrl);
       this.ws.binaryType = 'arraybuffer';
 
       this.ws.onopen = () => {
-        this.onError(`Connected to live hardware at ${ip}:${port}`);
+        this.binaryParser.reset();
+        this.onError(`Connected to live hardware at ${ip}:${port} (${this.describeSpeed()})`);
       };
 
       this.ws.onmessage = (event) => {
         try {
           if (typeof event.data === 'string') {
-            const data = JSON.parse(event.data);
-            if (data && data.id) {
-              const parsed: CANFrame = {
-                id: data.id,
-                decimalId: parseInt(data.id.replace('0x', ''), 16) || 0,
-                name: data.name || `ID_${data.id}`,
-                timestamp: data.timestamp || Date.now() / 1000,
-                bus: data.bus || 0,
-                dlc: data.dlc || data.data?.length || 8,
-                data: data.data || [0,0,0,0,0,0,0,0],
-                ascii: (data.data || []).map((b: number) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join(''),
-                count: 1,
-                direction: 'RX',
-                changedBytes: [false, false, false, false, false, false, false, false],
-                changedBits: [0, 0, 0, 0, 0, 0, 0, 0],
-                isNewId: true
-              };
+            const raw = JSON.parse(event.data);
+            const parsed = parseWebSocketJsonFrame(raw);
+            if (parsed) {
               this.onFrame(parsed);
             }
           } else if (event.data instanceof ArrayBuffer) {
@@ -133,41 +131,16 @@ export class LiveHardwareStreamer {
     }
   }
 
-  private parseBinaryData(arrayBuffer: ArrayBuffer) {
-    const bytes = new Uint8Array(arrayBuffer);
-    if (bytes.length >= 13) {
-      const view = new DataView(arrayBuffer);
-      const timestamp = view.getUint32(0, true) / 1000000.0;
-      const canIdRaw = view.getUint32(4, true);
-      const canId = (canIdRaw & 0x1FFFFFFF);
-      const bus = bytes[8];
-      const dlc = bytes[9];
-      const data: number[] = [];
-      for (let i = 0; i < Math.min(dlc, 8); i++) {
-        data.push(bytes[10 + i]);
-      }
-      const idHex = '0x' + canId.toString(16).toUpperCase();
-      const parsed: CANFrame = {
-        id: idHex,
-        decimalId: canId,
-        name: `CAN_${idHex}`,
-        timestamp: timestamp > 0 ? timestamp : Date.now() / 1000,
-        bus,
-        dlc: data.length,
-        data,
-        ascii: data.map(b => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join(''),
-        count: 1,
-        direction: 'RX',
-        changedBytes: data.map(() => false),
-        changedBits: data.map(() => 0),
-        isNewId: true
-      };
-      this.onFrame(parsed);
+  private parseBinaryData(chunk: ArrayBuffer | Uint8Array) {
+    const decodedFrames = this.binaryParser.push(chunk);
+    for (const frame of decodedFrames) {
+      this.onFrame(frame);
     }
   }
 
   public stop() {
     this.isRunning = false;
+    this.binaryParser.reset();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.ws) {
       this.ws.close();

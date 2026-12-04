@@ -24,7 +24,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
     { id: 'dbc', label: 'DBC Manager', icon: Database, description: 'Signal decoders & message database' },
     { id: 'uds', label: 'UDS Scanner', icon: Shield, description: 'Diagnostic services & ECU discovery' },
     { id: 'isotp', label: 'ISO-TP Decoder', icon: Layers, description: 'Multi-frame packet reassembly' },
-    { id: 'fuzzing', label: 'Fuzzing & Sweeper', icon: Zap, description: 'Shotgun fuzzing & 8x8 bit matrix' },
+    { id: 'fuzzing', label: 'Fuzzing & Sweeper', icon: Zap, description: 'Shotgun fuzzing & 64–512 bit matrix' },
     { id: 'bisector', label: 'State Bisector', icon: GitBranch, description: 'Binary search state isolation' },
     { id: 'comparator', label: 'File Comparator', icon: GitCompare, description: 'Trace log diff engine' },
     { id: 'bookmarks', label: 'Bookmarks & Events', icon: Bookmark, description: 'Timeline event correlation' },

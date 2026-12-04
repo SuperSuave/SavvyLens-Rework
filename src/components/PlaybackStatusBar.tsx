@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play, Pause, RotateCcw, FastForward, Rewind, Shield, Radio, CheckCircle } from 'lucide-react';
 import { ConnectionConfig, CANFrame } from '../types';
+import { formatBitrate } from '../utils/canFd';
 
 interface PlaybackStatusBarProps {
   connections: ConnectionConfig[];
@@ -63,8 +64,15 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
           <span className="font-semibold text-white truncate max-w-[120px]">{activeConn ? activeConn.name : 'No Connection'}</span>
         </div>
         <span className="text-slate-600">|</span>
-        <div className="font-mono text-slate-400">
-          Bitrate: <span className="text-white font-medium">500 kbps</span>
+        <div className="font-mono text-slate-400 whitespace-nowrap">
+          Bitrate:{' '}
+          <span className="text-white font-medium">
+            {activeConn
+              ? activeConn.canFdEnabled
+                ? `${formatBitrate(activeConn.baudRate)} / ${formatBitrate(activeConn.dataBitrate || 2000000)} FD`
+                : formatBitrate(activeConn.baudRate)
+              : '500 kbps'}
+          </span>
         </div>
         <span className="text-slate-600">|</span>
         <div className="font-mono text-slate-400">

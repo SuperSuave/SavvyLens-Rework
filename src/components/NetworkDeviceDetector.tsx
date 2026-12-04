@@ -276,8 +276,22 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                     <div className="flex flex-wrap items-center gap-2 pt-1.5 text-[11px]">
                       <span className="flex items-center space-x-1 text-slate-300 bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800">
                         <Cpu className="w-3 h-3 text-blue-400" />
-                        <span>1x CAN (ESP32-C3 TWAI • OBD Pins 6 & 14)</span>
+                        <span>
+                          {device.supportsCanFd
+                            ? 'CAN FD Controller (Up to 64B / 8 Mbps)'
+                            : '1x Classic CAN (ESP32-C3 TWAI • Classic Only)'}
+                        </span>
                       </span>
+
+                      {device.supportsCanFd ? (
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold">
+                          CAN FD Ready
+                        </span>
+                      ) : (
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 border border-slate-700 font-mono">
+                          Classic CAN
+                        </span>
+                      )}
 
                       {device.family === 'CAN-Do' && (
                         <span className="flex items-center space-x-1 text-indigo-300 bg-indigo-950/40 px-2 py-0.5 rounded border border-indigo-500/30 font-mono text-[10px]">
@@ -287,7 +301,10 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
 
                       <span className="flex items-center space-x-1 text-slate-300 bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800 font-mono">
                         <Gauge className="w-3 h-3 text-amber-400" />
-                        <span>{device.activeBitrate / 1000}k bps</span>
+                        <span>
+                          {device.activeBitrate / 1000}k
+                          {device.canFdEnabled && device.dataBitrate ? ` / ${device.dataBitrate / 1000000}M FD` : ' bps'}
+                        </span>
                       </span>
 
                       {device.batteryVoltage && (
@@ -367,6 +384,32 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+          <button
+            onClick={() => handle1ClickConnect({
+              id: 'quick-wican-pro-fd',
+              name: 'WiCAN Pro FD (CAN FD 500k/2M)',
+              family: 'WiCAN',
+              model: 'WiCAN Pro (CAN FD Controller)',
+              ipAddress: '192.168.4.1',
+              tcpPort: 23,
+              protocol: 'GVRET_IP',
+              macAddress: 'DC:54:75:FD:00:01',
+              hostname: 'wican-pro.local',
+              firmwareVersion: 'MeatPi Pro FD v4.10',
+              channelCount: 1,
+              activeBitrate: 500000,
+              canFdEnabled: true,
+              dataBitrate: 2000000,
+              supportsCanFd: true,
+              status: 'Discovered',
+              lastSeenMs: Date.now(),
+              isAccessPointMode: true
+            })}
+            className="px-2.5 py-1 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 rounded-lg transition flex items-center space-x-1 cursor-pointer"
+          >
+            <span>WiCAN Pro FD (192.168.4.1:23)</span>
+          </button>
+
           <button
             onClick={() => handle1ClickConnect({
               id: 'quick-cando-ap',
