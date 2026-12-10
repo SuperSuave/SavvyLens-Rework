@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { CANFrame, ConnectionConfig } from '../types';
+import type { CANFrame, ConnectionConfig } from '../types';
 import { GvretStreamParser, parseWebSocketJsonFrame, formatBitrate } from './canFd';
 import {
   buildGvretHandshakeBytes,
@@ -7,8 +7,8 @@ import {
   buildGvretTxFrameBytes,
   decodeTcpEventPayload,
   encodeBase64,
-  GvretTcpDataEvent,
-  GvretTxFrameInput,
+  type GvretTcpDataEvent,
+  type GvretTxFrameInput,
 } from './gvretProtocol';
 
 export interface PluginListenerHandle {
@@ -25,18 +25,54 @@ export interface GvretTcpPluginInterface {
   addListener(eventName: 'onTcpStatus', listenerFunc: (event: { status?: string; ip?: string; port?: number }) => void): Promise<PluginListenerHandle>;
 }
 
+export interface ElectronTcpApiInterface {
+  connectTcp(ip: string, port: number, timeoutMs?: number): Promise<{ ip?: string; port?: number; connected?: boolean } | void>;
+  sendTcp(bytes: Uint8Array | number[]): Promise<{ bytesWritten?: number } | void>;
+  disconnectTcp(): Promise<void> | void;
+  onTcpData(callback: (chunk: Uint8Array | ArrayBuffer) => void): () => void;
+  onTcpDisconnected(callback: (event: { reason?: string }) => void): () => void;
+  onTcpError?(callback: (message: string) => void): () => void;
+}
+
 export interface LiveHardwareStreamerOptions {
   isNativeAndroid?: boolean;
+  isElectron?: boolean;
   tcpPlugin?: GvretTcpPluginInterface;
+  electronApi?: ElectronTcpApiInterface;
   keepAliveIntervalMs?: number;
   reconnectDelayMs?: number;
 }
 
 const GvretTcp = registerPlugin<GvretTcpPluginInterface>('GvretTcp');
 
+export function resolveTcpEndpoint(connection: ConnectionConfig): { ip: string; port: number } {
+  let ip = connection.ipAddress?.trim() || '';
+  let port = connection.tcpPort;
+
+  if ((!ip || !port) && connection.port) {
+    const cleaned = connection.port.trim().split(/\s+/)[0];
+    const match = cleaned.match(/^([^:]+):(\d+)$/);
+    if (match) {
+      if (!ip) ip = match[1];
+      if (!port) port = Number(match[2]);
+    }
+  }
+
+  return {
+    ip: ip || '192.168.4.1',
+    port: port && port > 0 && port <= 65535 ? port : 23,
+  };
+}
+
 export function shouldUseAndroidNativeTcp(connection: ConnectionConfig, isNativeAndroid: boolean): boolean {
   if (!isNativeAndroid) return false;
-  const port = connection.tcpPort || 23;
+  const { port } = resolveTcpEndpoint(connection);
+  return connection.type === 'GVRET_IP' || port === 23;
+}
+
+export function shouldUseElectronNativeTcp(connection: ConnectionConfig, isElectron: boolean): boolean {
+  if (!isElectron) return false;
+  const { port } = resolveTcpEndpoint(connection);
   return connection.type === 'GVRET_IP' || port === 23;
 }
 
@@ -44,17 +80,22 @@ export class LiveHardwareStreamer {
   private ws: WebSocket | null = null;
   private tcpDataListener: PluginListenerHandle | null = null;
   private tcpDisconnectListener: PluginListenerHandle | null = null;
+  private electronUnsubscribers: Array<() => void> = [];
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private isRunning = false;
   private isAndroidTcpConnected = false;
   private usedAndroidTcp = false;
+  private isElectronTcpConnected = false;
+  private usedElectronTcp = false;
   private binaryParser = new GvretStreamParser();
 
   private readonly tcpPlugin: GvretTcpPluginInterface;
+  private readonly electronApiOverride?: ElectronTcpApiInterface;
   private readonly keepAliveIntervalMs: number;
   private readonly reconnectDelayMs: number;
   private readonly isNativeAndroidOverride?: boolean;
+  private readonly isElectronOverride?: boolean;
 
   constructor(
     private connection: ConnectionConfig,
@@ -63,9 +104,19 @@ export class LiveHardwareStreamer {
     options?: LiveHardwareStreamerOptions
   ) {
     this.tcpPlugin = options?.tcpPlugin ?? GvretTcp;
+    this.electronApiOverride = options?.electronApi;
     this.keepAliveIntervalMs = options?.keepAliveIntervalMs ?? 2000;
     this.reconnectDelayMs = options?.reconnectDelayMs ?? 3000;
     this.isNativeAndroidOverride = options?.isNativeAndroid;
+    this.isElectronOverride = options?.isElectron;
+  }
+
+  private getElectronApi(): ElectronTcpApiInterface | undefined {
+    if (this.electronApiOverride) return this.electronApiOverride;
+    if (typeof window !== 'undefined') {
+      return (window as any).electronAPI as ElectronTcpApiInterface | undefined;
+    }
+    return undefined;
   }
 
   private describeSpeed(): string {
@@ -86,16 +137,16 @@ export class LiveHardwareStreamer {
     if (!this.isRunning) return;
     this.binaryParser.reset();
 
-    const ip = this.connection.ipAddress || '192.168.4.1';
-    const port = this.connection.tcpPort || 23; // GVRET over TCP defaults to port 23
+    const { ip, port } = resolveTcpEndpoint(this.connection);
 
-    const isElectron = typeof window !== 'undefined' && (window as any).electronAPI !== undefined;
+    const electronApi = this.getElectronApi();
+    const isElectron = this.isElectronOverride ?? (electronApi !== undefined && typeof electronApi.connectTcp === 'function');
     const isNativeAndroid = this.isNativeAndroidOverride ?? Capacitor.isNativePlatform();
 
     if (shouldUseAndroidNativeTcp(this.connection, isNativeAndroid)) {
       void this.startTcpAndroid(ip, port);
-    } else if (port === 23 && isElectron) {
-      this.startTcpElectron(ip, port);
+    } else if (shouldUseElectronNativeTcp(this.connection, isElectron)) {
+      void this.startTcpElectron(ip, port);
     } else {
       this.startWebSocket(ip, port);
     }
@@ -118,6 +169,17 @@ export class LiveHardwareStreamer {
       }
       this.tcpDisconnectListener = null;
     }
+  }
+
+  private removeElectronListeners() {
+    for (const unsub of this.electronUnsubscribers) {
+      try {
+        unsub();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    this.electronUnsubscribers = [];
   }
 
   private clearTimers() {
@@ -197,25 +259,90 @@ export class LiveHardwareStreamer {
       this.isAndroidTcpConnected = false;
       this.clearTimers();
       this.onError(`Android TCP connection error: ${e?.message || e}`);
+      if (this.isRunning) {
+        this.scheduleReconnect();
+      }
     }
   }
 
-  private startTcpElectron(ip: string, port: number) {
-    this.onError(`Connecting via Electron raw TCP to ${ip}:${port} (${this.describeSpeed()})...`);
+  private async startTcpElectron(ip: string, port: number) {
+    const electronAPI = this.getElectronApi();
+    if (!electronAPI || typeof electronAPI.connectTcp !== 'function') {
+      this.startWebSocket(ip, port);
+      return;
+    }
+
+    this.usedElectronTcp = true;
+    this.isElectronTcpConnected = false;
+    this.clearTimers();
+    this.removeElectronListeners();
+
+    this.onError(`Connecting via Electron GVRET TCP to ${ip}:${port} (${this.describeSpeed()})...`);
     try {
-      const electronAPI = (window as any).electronAPI;
-      if (electronAPI && electronAPI.connectTcp) {
-        electronAPI.connectTcp(ip, port, (buffer: ArrayBuffer) => {
-          this.parseBinaryData(buffer);
-        });
-        electronAPI.onTcpError((err: string) => {
-          this.onError(`TCP connection error: ${err}`);
-        });
-      } else {
-        this.startWebSocket(ip, 81);
+      this.electronUnsubscribers.push(
+        electronAPI.onTcpData((chunk: Uint8Array | ArrayBuffer) => {
+          try {
+            if (chunk && (chunk instanceof Uint8Array ? chunk.length > 0 : chunk.byteLength > 0)) {
+              this.parseBinaryData(chunk);
+            }
+          } catch (err) {
+            console.error('Error decoding Electron TCP payload:', err);
+          }
+        })
+      );
+
+      this.electronUnsubscribers.push(
+        electronAPI.onTcpDisconnected((event) => {
+          this.isElectronTcpConnected = false;
+          this.clearTimers();
+          if (this.isRunning) {
+            this.onError(`Electron GVRET TCP disconnected (${event?.reason || 'socket closed'}). Reconnecting...`);
+            this.scheduleReconnect();
+          }
+        })
+      );
+
+      if (typeof electronAPI.onTcpError === 'function') {
+        this.electronUnsubscribers.push(
+          electronAPI.onTcpError((err: string) => {
+            if (this.isRunning) {
+              this.onError(`Electron TCP error: ${err}`);
+            }
+          })
+        );
       }
-    } catch {
-      this.onError(`Failed to establish TCP connection to ${ip}:${port}`);
+
+      await electronAPI.connectTcp(ip, port, 5000);
+      if (!this.isRunning) {
+        await electronAPI.disconnectTcp();
+        return;
+      }
+
+      this.isElectronTcpConnected = true;
+
+      // Switch GVRET adapter into binary mode (0xE7 0xE7 + info/time-sync/validation)
+      const handshake = buildGvretHandshakeBytes();
+      await electronAPI.sendTcp(handshake);
+
+      if (this.keepAliveIntervalMs > 0) {
+        const keepAliveBytes = buildGvretKeepAliveBytes();
+        this.keepAliveTimer = setInterval(() => {
+          if (this.isRunning && this.isElectronTcpConnected) {
+            void electronAPI.sendTcp(keepAliveBytes).catch(() => {
+              // Disconnect event will handle socket drop
+            });
+          }
+        }, this.keepAliveIntervalMs);
+      }
+
+      this.onError(`Connected to GVRET over Electron TCP at ${ip}:${port} (${this.describeSpeed()})`);
+    } catch (e: any) {
+      this.isElectronTcpConnected = false;
+      this.clearTimers();
+      this.onError(`Electron TCP connection error: ${e?.message || e}`);
+      if (this.isRunning) {
+        this.scheduleReconnect();
+      }
     }
   }
 
@@ -230,6 +357,13 @@ export class LiveHardwareStreamer {
 
       this.ws.onopen = () => {
         this.binaryParser.reset();
+        if (this.connection.type === 'GVRET_IP' && this.ws && this.ws.readyState === WebSocket.OPEN) {
+          try {
+            this.ws.send(buildGvretHandshakeBytes());
+          } catch {
+            // Ignore handshake send errors on JSON-only WebSocket bridges
+          }
+        }
         this.onError(`Connected to live hardware at ${ip}:${port} (${this.describeSpeed()})`);
       };
 
@@ -278,6 +412,19 @@ export class LiveHardwareStreamer {
       }
     }
 
+    if (this.isElectronTcpConnected) {
+      const electronAPI = this.getElectronApi();
+      if (electronAPI && typeof electronAPI.sendTcp === 'function') {
+        try {
+          await electronAPI.sendTcp(packet);
+          return true;
+        } catch (e: any) {
+          this.onError(`Electron GVRET TX error: ${e?.message || e}`);
+          return false;
+        }
+      }
+    }
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
         this.ws.send(packet);
@@ -301,6 +448,7 @@ export class LiveHardwareStreamer {
   public stop() {
     this.isRunning = false;
     this.isAndroidTcpConnected = false;
+    this.isElectronTcpConnected = false;
     this.binaryParser.reset();
     this.clearTimers();
 
@@ -310,12 +458,23 @@ export class LiveHardwareStreamer {
     }
 
     void this.removeAndroidListeners();
+    this.removeElectronListeners();
 
     if (this.usedAndroidTcp) {
       this.usedAndroidTcp = false;
       void this.tcpPlugin.disconnect().catch(() => {
         // Ignore teardown errors
       });
+    }
+
+    if (this.usedElectronTcp) {
+      this.usedElectronTcp = false;
+      const electronAPI = this.getElectronApi();
+      if (electronAPI && typeof electronAPI.disconnectTcp === 'function') {
+        void Promise.resolve(electronAPI.disconnectTcp()).catch(() => {
+          // Ignore teardown errors
+        });
+      }
     }
   }
 }

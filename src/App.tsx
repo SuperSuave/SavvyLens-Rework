@@ -718,11 +718,12 @@ export default function App() {
     });
 
     setIsCapturing(true);
-    showToast(`Connected to ${newConn.name} (${newConn.ipAddress || newConn.port})`);
+    showToast(`Connecting to ${newConn.name} (${newConn.ipAddress ? `${newConn.ipAddress}:${newConn.tcpPort || 23}` : newConn.port})...`);
   };
 
   const handleDisconnectDevice = (connectionId: string) => {
     setConnections(prev => prev.map(c => c.id === connectionId ? { ...c, status: 'Disconnected' as const } : c));
+    setIsCapturing(false);
     showToast('Hardware interface disconnected');
   };
 
@@ -904,6 +905,7 @@ export default function App() {
         connections={connections}
         setConnections={setConnections}
         onConnectDevice={handleConnectDevice}
+        onDisconnectDevice={handleDisconnectDevice}
       />
 
       <ImportModal

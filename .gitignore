@@ -75,3 +75,7 @@ SavvyLens.pro.qtds
 .xcode
 SavvyLens.xcodeproj
 .vscode/
+
+# Node / Vite build outputs
+node_modules/
+dist/

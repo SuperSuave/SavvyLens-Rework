@@ -10,11 +10,14 @@ import {
 } from './gvretProtocol';
 import { GvretStreamParser } from './canFd';
 import {
-  GvretTcpPluginInterface,
+  type ElectronTcpApiInterface,
+  type GvretTcpPluginInterface,
   LiveHardwareStreamer,
+  resolveTcpEndpoint,
   shouldUseAndroidNativeTcp,
+  shouldUseElectronNativeTcp,
 } from './liveCapture';
-import { CANFrame, ConnectionConfig } from '../types';
+import type { CANFrame, ConnectionConfig } from '../types';
 
 test('Base64 round-trips all byte values 0x00..0xFF and padding lengths', () => {
   const allBytes = Uint8Array.from({ length: 256 }, (_, i) => i);
@@ -247,5 +250,112 @@ test('LiveHardwareStreamer Android TCP lifecycle: custom port routing, handshake
   streamer.stop();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(removedListeners, 2);
+  assert.equal(disconnectCalls, 1);
+});
+
+test('LiveHardwareStreamer Electron TCP lifecycle: custom port routing, handshake, RX, TX, disconnect & cleanup', async () => {
+  const conn: ConnectionConfig = {
+    id: 'conn-cando-electron',
+    name: 'CAN-Do Desktop',
+    type: 'GVRET_IP',
+    status: 'Connected',
+    baudRate: 500000,
+    port: '192.168.4.1:10001',
+    isLogging: true,
+  };
+
+  assert.deepEqual(resolveTcpEndpoint(conn), { ip: '192.168.4.1', port: 10001 });
+  assert.equal(shouldUseElectronNativeTcp(conn, true), true);
+  assert.equal(shouldUseElectronNativeTcp(conn, false), false);
+
+  const sentPayloads: Uint8Array[] = [];
+  let connectArgs: { ip: string; port: number; timeoutMs?: number } | null = null;
+  let disconnectCalls = 0;
+  let removedListeners = 0;
+  const listeners: {
+    onTcpData?: (chunk: Uint8Array | ArrayBuffer) => void;
+    onTcpDisconnected?: (event: { reason?: string }) => void;
+    onTcpError?: (msg: string) => void;
+  } = {};
+
+  const mockElectronApi: ElectronTcpApiInterface = {
+    async connectTcp(ip, port, timeoutMs) {
+      connectArgs = { ip, port, timeoutMs };
+      return { ip, port, connected: true };
+    },
+    async sendTcp(bytes) {
+      const payload = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+      sentPayloads.push(payload);
+      return { bytesWritten: payload.length };
+    },
+    async disconnectTcp() {
+      disconnectCalls += 1;
+    },
+    onTcpData(fn) {
+      listeners.onTcpData = fn;
+      return () => { removedListeners += 1; };
+    },
+    onTcpDisconnected(fn) {
+      listeners.onTcpDisconnected = fn;
+      return () => { removedListeners += 1; };
+    },
+    onTcpError(fn) {
+      listeners.onTcpError = fn;
+      return () => { removedListeners += 1; };
+    },
+  };
+
+  const frames: CANFrame[] = [];
+  const statusMessages: string[] = [];
+
+  const streamer = new LiveHardwareStreamer(
+    conn,
+    (f) => frames.push(f),
+    (msg) => statusMessages.push(msg),
+    {
+      isNativeAndroid: false,
+      isElectron: true,
+      electronApi: mockElectronApi,
+      keepAliveIntervalMs: 0,
+      reconnectDelayMs: 60000,
+    }
+  );
+
+  streamer.start();
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.deepEqual(connectArgs, { ip: '192.168.4.1', port: 10001, timeoutMs: 5000 });
+  assert.equal(sentPayloads.length, 1);
+  assert.deepEqual(sentPayloads[0], buildGvretHandshakeBytes());
+
+  const wireStream = new Uint8Array([
+    0xf1, 0x09, 0xa5, 0xa5,
+    0xf1, 0x00,
+    0x40, 0x42, 0x0f, 0x00,
+    0x45, 0x02, 0x00, 0x00, // id = 0x245
+    0x02,
+    0x12, 0x34,
+    0x00,
+  ]);
+  assert.ok(listeners.onTcpData);
+  listeners.onTcpData(wireStream.subarray(0, 7));
+  listeners.onTcpData(wireStream.subarray(7));
+
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].id, '0x245');
+  assert.deepEqual(frames[0].data, [0x12, 0x34]);
+
+  const txOk = await streamer.sendFrame({ id: 0x7df, bus: 0, data: [0x02, 0x01, 0x00] });
+  assert.equal(txOk, true);
+  assert.equal(sentPayloads.length, 2);
+  assert.deepEqual(sentPayloads[1], buildGvretTxFrameBytes({ id: 0x7df, bus: 0, data: [0x02, 0x01, 0x00] }));
+
+  assert.ok(listeners.onTcpDisconnected);
+  listeners.onTcpDisconnected({ reason: 'Remote host closed connection' });
+  assert.ok(statusMessages.some((m) => m.includes('disconnected')));
+
+  streamer.stop();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(removedListeners, 3);
   assert.equal(disconnectCalls, 1);
 });

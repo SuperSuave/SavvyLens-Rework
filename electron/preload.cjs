@@ -1,40 +1,25 @@
-const { contextBridge } = require('electron');
-const net = require('net');
-
-let currentClientSocket = null;
+const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
-  connectTcp: (ip, port, onDataCallback, onErrorCallback) => {
-    if (currentClientSocket) {
-      currentClientSocket.destroy();
-      currentClientSocket = null;
-    }
-
-    const client = new net.Socket();
-    currentClientSocket = client;
-
-    client.connect(port, ip, () => {
-      console.log(`[Electron TCP] Connected to ${ip}:${port}`);
-    });
-
-    client.on('data', (data) => {
-      const ab = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-      onDataCallback(ab);
-    });
-
-    client.on('error', (err) => {
-      console.error('[Electron TCP Error]', err);
-      if (onErrorCallback) onErrorCallback(err.message);
-    });
-
-    client.on('close', () => {
-      console.log('[Electron TCP] Connection closed');
-    });
+  connectTcp: (ip, port, timeoutMs = 5000) =>
+    ipcRenderer.invoke('tcp:connect', { ip, port, timeoutMs }),
+  sendTcp: (bytes) =>
+    ipcRenderer.invoke('tcp:send', bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes)),
+  disconnectTcp: () =>
+    ipcRenderer.invoke('tcp:disconnect'),
+  onTcpData: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('tcp:data', listener);
+    return () => ipcRenderer.removeListener('tcp:data', listener);
   },
-  disconnectTcp: () => {
-    if (currentClientSocket) {
-      currentClientSocket.destroy();
-      currentClientSocket = null;
-    }
-  }
+  onTcpDisconnected: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('tcp:disconnected', listener);
+    return () => ipcRenderer.removeListener('tcp:disconnected', listener);
+  },
+  onTcpError: (callback) => {
+    const listener = (_event, message) => callback(message);
+    ipcRenderer.on('tcp:error', listener);
+    return () => ipcRenderer.removeListener('tcp:error', listener);
+  },
 });

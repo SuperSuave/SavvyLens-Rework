@@ -47,6 +47,7 @@ export function MobileCompanionView({
 
   // Active Connection IP or Type
   const [ipInput, setIpInput] = useState('192.168.4.1');
+  const [tcpPortInput, setTcpPortInput] = useState(23);
 
   // Grouped Frames calculation
   const groupedFramesMap = new Map<string, { frame: CANFrame; count: number; firstSeen: number }>();
@@ -410,30 +411,45 @@ export function MobileCompanionView({
               </div>
 
               <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block text-slate-400 mb-1">Adapter IP Address</label>
-                  <input
-                    type="text"
-                    value={ipInput}
-                    onChange={(e) => setIpInput(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <label className="block text-slate-400 mb-1">Adapter IP Address</label>
+                    <input
+                      type="text"
+                      value={ipInput}
+                      onChange={(e) => setIpInput(e.target.value)}
+                      placeholder="192.168.4.1"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">TCP Port</label>
+                    <input
+                      type="number"
+                      value={tcpPortInput}
+                      onChange={(e) => setTcpPortInput(Number(e.target.value) || 23)}
+                      placeholder="23"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
                 </div>
 
                 <div className="flex gap-2">
                   <button
                     onClick={() => {
+                      const trimmedIp = ipInput.trim() || '192.168.4.1';
+                      const parsedPort = tcpPortInput > 0 && tcpPortInput <= 65535 ? tcpPortInput : 23;
                       handleConnectDevice({
                         id: 'conn-wican-mobile',
                         name: 'WiCAN Pro (Mobile)',
                         type: 'GVRET_IP',
-                        ipAddress: ipInput,
-                        port: '80',
+                        ipAddress: trimmedIp,
+                        tcpPort: parsedPort,
+                        port: `${trimmedIp}:${parsedPort}`,
                         status: 'Connected',
                         baudRate: 500000,
                         isLogging: true
                       });
-                      showToast(`Connected to WiCAN at ${ipInput}`);
                     }}
                     className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs shadow"
                   >

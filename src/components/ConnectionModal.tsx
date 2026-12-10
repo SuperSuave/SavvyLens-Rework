@@ -10,6 +10,7 @@ interface ConnectionModalProps {
   connections: ConnectionConfig[];
   setConnections: React.Dispatch<React.SetStateAction<ConnectionConfig[]>>;
   onConnectDevice?: (connection: ConnectionConfig) => void;
+  onDisconnectDevice?: (connectionId: string) => void;
 }
 
 export const ConnectionModal: React.FC<ConnectionModalProps> = ({
@@ -17,7 +18,8 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
   onClose,
   connections,
   setConnections,
-  onConnectDevice
+  onConnectDevice,
+  onDisconnectDevice
 }) => {
   const [modalTab, setModalTab] = useState<'auto_detect' | 'manual'>('auto_detect');
   const [newConnName, setNewConnName] = useState('');
@@ -57,12 +59,23 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
   };
 
   const handleConnectToggle = (id: string) => {
-    setConnections(prev => prev.map(c => {
-      if (c.id === id) {
-        return { ...c, status: c.status === 'Connected' ? 'Disconnected' : 'Connected' };
+    const target = connections.find(c => c.id === id);
+    if (!target) return;
+
+    if (target.status === 'Connected') {
+      if (onDisconnectDevice) {
+        onDisconnectDevice(id);
+      } else {
+        setConnections(prev => prev.map(c => c.id === id ? { ...c, status: 'Disconnected' } : c));
       }
-      return { ...c, status: 'Disconnected' }; // Only one active connection at a time
-    }));
+    } else if (onConnectDevice) {
+      onConnectDevice({ ...target, status: 'Connected' });
+    } else {
+      setConnections(prev => prev.map(c => ({
+        ...c,
+        status: c.id === id ? 'Connected' : 'Disconnected'
+      })));
+    }
   };
 
   const handleDeviceConnect = (newConn: ConnectionConfig) => {
@@ -77,7 +90,11 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
   };
 
   const handleDeviceDisconnect = (connId: string) => {
-    setConnections(prev => prev.map(c => c.id === connId ? { ...c, status: 'Disconnected' } : c));
+    if (onDisconnectDevice) {
+      onDisconnectDevice(connId);
+    } else {
+      setConnections(prev => prev.map(c => c.id === connId ? { ...c, status: 'Disconnected' } : c));
+    }
   };
 
   return (
