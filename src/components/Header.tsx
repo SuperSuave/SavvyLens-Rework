@@ -1,5 +1,5 @@
-import React from 'react';
-import { Activity, ChevronDown, Download, Upload, Play, Pause, Smartphone, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Activity, ChevronDown, Copy, Download, Minus, Pause, Play, Smartphone, Square, Trash2, Upload, X } from 'lucide-react';
 import { Button, Chip, Dropdown, Label, ListBox, Select } from '@heroui/react';
 import { SavvyLensLogo } from './SavvyLensLogo';
 
@@ -18,6 +18,19 @@ interface HeaderProps {
   onBufferLimitChange?: (limit: number) => void;
   messageRate?: number;
 }
+
+interface ElectronWindowAPI {
+  windowMinimize?: () => void;
+  windowToggleMaximize?: () => Promise<boolean>;
+  windowClose?: () => void;
+  windowIsMaximized?: () => Promise<boolean>;
+  onWindowMaximizedChange?: (callback: (maximized: boolean) => void) => () => void;
+}
+
+const getElectronWindowApi = (): ElectronWindowAPI | undefined => {
+  if (typeof window === 'undefined') return undefined;
+  return (window as any).electronAPI as ElectronWindowAPI | undefined;
+};
 
 const BUFFER_LIMITS = [
   { id: '10000', label: '10k' },
@@ -44,9 +57,34 @@ export const Header: React.FC<HeaderProps> = ({
   messageRate = 0
 }) => {
   const filteredCount = filteredFrameCount ?? frameCount;
+  const electronApi = getElectronWindowApi();
+  const hasWindowControls = Boolean(
+    electronApi?.windowMinimize && electronApi?.windowToggleMaximize && electronApi?.windowClose
+  );
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    if (!hasWindowControls || !electronApi) return;
+    let isMounted = true;
+    electronApi.windowIsMaximized?.()
+      .then((value) => {
+        if (isMounted) setIsMaximized(Boolean(value));
+      })
+      .catch(() => {});
+    const unsubscribe = electronApi.onWindowMaximizedChange?.((value) => setIsMaximized(value));
+    return () => {
+      isMounted = false;
+      unsubscribe?.();
+    };
+  }, [hasWindowControls]);
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3.5 py-2 text-foreground select-none">
+    <header
+      className={`relative flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3.5 py-2 text-foreground select-none ${
+        hasWindowControls ? 'app-drag' : ''
+      }`}
+      style={hasWindowControls ? { paddingRight: 140 } : undefined}
+    >
       <div className="flex shrink-0 items-center gap-2.5">
         <SavvyLensLogo size={32} />
         <div>
@@ -60,7 +98,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="app-no-drag flex flex-wrap items-center gap-2">
         {/* Performance & Frame Buffer Indicator */}
         <div className="flex h-8 min-w-28 items-center gap-2 rounded-lg border border-border bg-background px-2.5 font-mono text-xs">
           <Activity className="size-3.5 shrink-0 text-accent" />
@@ -205,6 +243,42 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         )}
       </div>
+
+      {hasWindowControls && (
+        <div className="app-no-drag absolute inset-y-0 right-0 flex items-stretch">
+          <button
+            type="button"
+            title="Minimize"
+            aria-label="Minimize window"
+            onClick={() => electronApi?.windowMinimize?.()}
+            className="flex w-11 cursor-pointer items-center justify-center text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+          >
+            <Minus className="size-4" />
+          </button>
+          <button
+            type="button"
+            title={isMaximized ? 'Restore' : 'Maximize'}
+            aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+            onClick={() => {
+              electronApi?.windowToggleMaximize?.()
+                .then((value) => setIsMaximized(Boolean(value)))
+                .catch(() => {});
+            }}
+            className="flex w-11 cursor-pointer items-center justify-center text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+          >
+            {isMaximized ? <Copy className="size-3.5" /> : <Square className="size-3.5" />}
+          </button>
+          <button
+            type="button"
+            title="Close"
+            aria-label="Close window"
+            onClick={() => electronApi?.windowClose?.()}
+            className="flex w-11 cursor-pointer items-center justify-center text-muted transition-colors hover:bg-danger hover:text-white"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
     </header>
   );
 };

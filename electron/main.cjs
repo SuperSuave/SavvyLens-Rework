@@ -155,6 +155,31 @@ ipcMain.handle('tcp:disconnect', () => {
   closeActiveTcpSocket();
 });
 
+const getWindowFromEvent = (event) => BrowserWindow.fromWebContents(event.sender);
+
+ipcMain.on('window:minimize', (event) => {
+  getWindowFromEvent(event)?.minimize();
+});
+
+ipcMain.handle('window:toggle-maximize', (event) => {
+  const win = getWindowFromEvent(event);
+  if (!win) return false;
+  if (win.isMaximized()) {
+    win.unmaximize();
+  } else {
+    win.maximize();
+  }
+  return win.isMaximized();
+});
+
+ipcMain.on('window:close', (event) => {
+  getWindowFromEvent(event)?.close();
+});
+
+ipcMain.handle('window:is-maximized', (event) => {
+  return Boolean(getWindowFromEvent(event)?.isMaximized());
+});
+
 function createWindow() {
   const mainWindow = new BrowserWindow({
     width: 1440,
@@ -168,6 +193,14 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
     },
     autoHideMenuBar: true,
+    frame: false,
+  });
+
+  mainWindow.on('maximize', () => {
+    mainWindow.webContents.send('window:maximized-change', true);
+  });
+  mainWindow.on('unmaximize', () => {
+    mainWindow.webContents.send('window:maximized-change', false);
   });
 
   // Enable F12 and Ctrl+Shift+I to toggle DevTools for diagnostics

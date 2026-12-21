@@ -2,13 +2,12 @@ import React from 'react';
 import { Play, Pause, RotateCcw, FastForward, Rewind, Shield } from 'lucide-react';
 import { Button } from '@heroui/react';
 import { ConnectionConfig, CANFrame } from '../types';
-import { formatBitrate } from '../utils/canFd';
 import { buildGlobalBusMap, GlobalBusDescriptor } from '../utils/busManager';
 
 interface PlaybackStatusBarProps {
   connections: ConnectionConfig[];
   globalBuses?: GlobalBusDescriptor[];
-  onOpenConnections?: () => void;
+  onOpenDeviceDetector?: () => void;
   isCapturing: boolean;
   setIsCapturing: (val: boolean) => void;
   frameCount: number;
@@ -28,7 +27,7 @@ interface PlaybackStatusBarProps {
 export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   connections,
   globalBuses,
-  onOpenConnections,
+  onOpenDeviceDetector,
   isCapturing,
   setIsCapturing,
   frameCount,
@@ -49,13 +48,11 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   const isConnected = connectedConns.length > 0;
   const buses = globalBuses ?? buildGlobalBusMap(connections);
   const onlineBusCount = buses.filter(b => b.connectionStatus === 'Connected' && b.enabled).length;
-  const compactBusSummary = buses
-    .map(b =>
-      b.canFdEnabled
-        ? `can${b.globalBus}:FD ${formatBitrate(b.dataBitrate || 2000000).replace('bps', '')}`
-        : `can${b.globalBus}:${formatBitrate(b.baudRate).replace('bps', '')}`
-    )
-    .join(' · ');
+  const deviceLabel = connectedConns.length > 1 && activeConn
+    ? `${activeConn.name} +${connectedConns.length - 1}`
+    : activeConn
+      ? activeConn.name
+      : 'No Connection';
 
   const minTime = frames.length > 0 ? frames[0].timestamp : 0;
   const maxTime = frames.length > 0 ? frames[frames.length - 1].timestamp : 0;
@@ -81,31 +78,23 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex shrink-0 items-center gap-2">
           <span className={`size-2.5 shrink-0 rounded-full ${isConnected ? 'bg-success' : 'bg-danger'}`} />
-          <span className="max-w-[140px] truncate font-semibold text-foreground">
-            {connectedConns.length > 1
-              ? `${connectedConns.length} Interfaces`
-              : activeConn
-                ? activeConn.name
-                : 'No Connection'}
-          </span>
+          <button
+            type="button"
+            onClick={onOpenDeviceDetector}
+            className="max-w-[220px] cursor-pointer truncate font-semibold text-foreground underline-offset-2 hover:text-accent hover:underline"
+            title={`${deviceLabel} — open Device Detector & Hardware`}
+          >
+            {deviceLabel}
+          </button>
         </div>
         <span className="h-4 w-px shrink-0 bg-border" />
-        <button
-          type="button"
-          onClick={onOpenConnections}
-          className="flex min-w-0 cursor-pointer items-center gap-1.5 whitespace-nowrap font-mono text-muted hover:text-foreground"
-          title={`${buses.map(b => `can${b.globalBus}: ${b.label} (${b.canFdEnabled ? `FD ${formatBitrate(b.baudRate)}/${formatBitrate(b.dataBitrate || 2000000)}` : formatBitrate(b.baudRate)})`).join('\n')}\nClick to configure buses`}
+        <div
+          className="shrink-0 whitespace-nowrap font-mono text-muted"
+          title={`${onlineBusCount} of ${buses.length} configured bus${buses.length === 1 ? '' : 'es'} connected`}
         >
-          <span className="shrink-0">
-            Buses:{' '}
-            <span className="font-medium text-foreground">
-              {onlineBusCount > 0 ? `${onlineBusCount} online` : `${buses.length} cfg`}
-            </span>
-          </span>
-          {compactBusSummary && (
-            <span className="truncate text-[10px] text-muted">({compactBusSummary})</span>
-          )}
-        </button>
+          Buses:{' '}
+          <span className="font-medium text-foreground">{onlineBusCount} connected</span>
+        </div>
         <span className="h-4 w-px shrink-0 bg-border" />
         <div className="shrink-0 whitespace-nowrap font-mono text-muted">
           Frames: <span className="font-medium text-foreground">{frameCount.toLocaleString()}</span>

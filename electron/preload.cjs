@@ -22,4 +22,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('tcp:error', listener);
     return () => ipcRenderer.removeListener('tcp:error', listener);
   },
+  windowMinimize: () => ipcRenderer.send('window:minimize'),
+  windowToggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize'),
+  windowClose: () => ipcRenderer.send('window:close'),
+  windowIsMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  onWindowMaximizedChange: (callback) => {
+    const listener = (_event, maximized) => callback(Boolean(maximized));
+    ipcRenderer.on('window:maximized-change', listener);
+    return () => ipcRenderer.removeListener('window:maximized-change', listener);
+  },
 });

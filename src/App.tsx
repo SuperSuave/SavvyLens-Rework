@@ -18,7 +18,6 @@ import { FileComparatorView } from './components/FileComparatorView';
 import { BookmarkManagerView, AutoArmConfig } from './components/BookmarkManagerView';
 import { CanBridgeView } from './components/CanBridgeView';
 import { ConnectionsView } from './components/ConnectionsView';
-import { ConnectionModal } from './components/ConnectionModal';
 import { ImportModal } from './components/ImportModal';
 import { MobileCompanionView } from './components/MobileCompanionView';
 import { PlaybackStatusBar } from './components/PlaybackStatusBar';
@@ -67,7 +66,6 @@ export default function App() {
   connectionsRef.current = connections;
   const bridgeRulesRef = useRef(bridgeRules);
   bridgeRulesRef.current = bridgeRules;
-  const [isConnModalOpen, setIsConnModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -1098,7 +1096,7 @@ export default function App() {
       <PlaybackStatusBar
         connections={connections}
         globalBuses={globalBuses}
-        onOpenConnections={() => setIsConnModalOpen(true)}
+        onOpenDeviceDetector={() => setActiveTab('connections')}
         isCapturing={isCapturing}
         setIsCapturing={val => {
           setIsCapturing(val);
@@ -1118,15 +1116,6 @@ export default function App() {
         onJumpToEnd={handleJumpToPlaybackEnd}
       />
       )}
-
-      <ConnectionModal
-        isOpen={isConnModalOpen}
-        onClose={() => setIsConnModalOpen(false)}
-        connections={connections}
-        setConnections={setConnections}
-        onConnectDevice={handleConnectDevice}
-        onDisconnectDevice={handleDisconnectDevice}
-      />
 
       <ImportModal
         isOpen={isImportModalOpen}
