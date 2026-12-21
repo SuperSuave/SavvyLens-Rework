@@ -20,18 +20,18 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
 
   const tabs = [
-    { id: 'sniffer', label: 'Live Sniffer', icon: Layers, description: 'Real-time CAN frame grid & baseline latch' },
-    { id: 'playback', label: 'Log Baseline & Replay', icon: Film, description: 'Offline relative & range baseline analysis' },
-    { id: 'dbc', label: 'DBC Manager', icon: Database, description: 'Signal decoders & message database' },
-    { id: 'uds', label: 'UDS Scanner', icon: Shield, description: 'Diagnostic services & ECU discovery' },
+    { id: 'sniffer', label: 'Live Sniffer', icon: Layers, description: 'Live frame grid & baseline' },
+    { id: 'playback', label: 'Log Baseline & Replay', icon: Film, description: 'Offline baseline & replay' },
+    { id: 'dbc', label: 'DBC Manager', icon: Database, description: 'Signal decoders & database' },
+    { id: 'uds', label: 'UDS Scanner', icon: Shield, description: 'ECU diagnostics & discovery' },
     { id: 'isotp', label: 'ISO-TP Decoder', icon: Layers, description: 'Multi-frame packet reassembly' },
-    { id: 'fuzzing', label: 'Fuzzing & Sweeper', icon: Zap, description: 'Shotgun fuzzing & 64–512 bit matrix' },
+    { id: 'fuzzing', label: 'Fuzzing & Sweeper', icon: Zap, description: 'Fuzzing & 64–512 bit matrix' },
     { id: 'bisector', label: 'State Bisector', icon: GitBranch, description: 'Binary search state isolation' },
     { id: 'comparator', label: 'File Comparator', icon: GitCompare, description: 'Trace log diff engine' },
     { id: 'bookmarks', label: 'Bookmarks & Events', icon: Bookmark, description: 'Timeline event correlation' },
     { id: 'bridge', label: 'CAN Bridge / Router', icon: Network, description: 'Gateway firewall & routing rules' },
     { id: 'graphing', label: 'Graphing & Signals', icon: LineChart, description: 'Real-time time-series plots' },
-    { id: 'sender', label: 'Frame Sender', icon: Send, description: 'Cyclic & manual CAN frame transmission' },
+    { id: 'sender', label: 'Frame Sender', icon: Send, description: 'Cyclic & manual TX frames' },
     { id: 'scripting', label: 'Scripting Engine', icon: Code, description: 'JavaScript automation & fuzzing' },
     { id: 'connections', label: 'Device Detector & Hardware', icon: Wifi, description: 'WiCAN & CAN-Do auto-discovery' },
   ];

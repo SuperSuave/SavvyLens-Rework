@@ -1,19 +1,13 @@
 import React from 'react';
-import { Activity, ChevronDown, Download, Upload, Play, Pause, Cpu, Smartphone, Trash2 } from 'lucide-react';
+import { Activity, ChevronDown, Download, Upload, Play, Pause, Smartphone, Trash2 } from 'lucide-react';
 import { Button, Chip, Dropdown, Label, ListBox, Select } from '@heroui/react';
-import { ConnectionConfig } from '../types';
 import { SavvyLensLogo } from './SavvyLensLogo';
-import { formatBitrate } from '../utils/canFd';
-import { buildGlobalBusMap, getBusBadgeClass, GlobalBusDescriptor } from '../utils/busManager';
 
 interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  connections: ConnectionConfig[];
-  globalBuses?: GlobalBusDescriptor[];
   isCapturing: boolean;
   setIsCapturing: React.Dispatch<React.SetStateAction<boolean>>;
-  onOpenConnections: () => void;
   onExportLogs: () => void;
   onExportFilteredLogs?: () => void;
   filteredFrameCount?: number;
@@ -37,11 +31,8 @@ const BUFFER_LIMITS = [
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
-  connections,
-  globalBuses,
   isCapturing,
   setIsCapturing,
-  onOpenConnections,
   onExportLogs,
   onExportFilteredLogs,
   filteredFrameCount,
@@ -52,15 +43,6 @@ export const Header: React.FC<HeaderProps> = ({
   onBufferLimitChange,
   messageRate = 0
 }) => {
-  const connectedConns = connections.filter(c => c.status === 'Connected');
-  const activeConn = connectedConns[0] || connections[0];
-  const isConnected = connectedConns.length > 0;
-  const buses = globalBuses ?? buildGlobalBusMap(connections);
-  const visibleBuses = buses.slice(0, 3);
-  const extraBusCount = Math.max(0, buses.length - visibleBuses.length);
-  const primaryLabel = connectedConns.length > 1
-    ? `${connectedConns.length} Interfaces`
-    : (activeConn?.name || 'No Connection');
   const filteredCount = filteredFrameCount ?? frameCount;
 
   return (
@@ -76,45 +58,6 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
           <p className="hidden text-[11px] text-muted 2xl:block">Automotive CAN Bus Reverse Engineering Studio</p>
         </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1 text-xs">
-        <div className="flex items-center gap-2">
-          <span className={`size-2.5 shrink-0 rounded-full ${isConnected ? 'bg-success' : 'bg-warning'}`} />
-          <span className="font-medium whitespace-nowrap">{primaryLabel}</span>
-          <div className="hidden items-center gap-1 xl:flex">
-            {visibleBuses.map(bus => {
-              const badgeCls = getBusBadgeClass(bus.globalBus, bus.canFdEnabled);
-              const speedLabel = bus.canFdEnabled
-                ? `FD ${formatBitrate(bus.dataBitrate || 2000000)}`
-                : 'Classic';
-              const online = bus.connectionStatus === 'Connected' && bus.enabled;
-              return (
-                <span
-                  key={bus.globalBus}
-                  title={`can${bus.globalBus} (${bus.connectionName}) · ${bus.label} · ${bus.canFdEnabled ? `CAN FD ${formatBitrate(bus.baudRate)}/${formatBitrate(bus.dataBitrate || 2000000)}` : `Classic CAN ${formatBitrate(bus.baudRate)}`}${!bus.enabled ? ' [Disabled]' : online ? ' [Online]' : ' [Standby]'}`}
-                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap ${badgeCls} ${!bus.enabled ? 'opacity-45' : ''}`}
-                >
-                  <span>can{bus.globalBus}</span>
-                  <span className="font-normal opacity-90">{speedLabel}</span>
-                </span>
-              );
-            })}
-            {extraBusCount > 0 && (
-              <span className="font-mono text-[10px] text-muted">+{extraBusCount}</span>
-            )}
-          </div>
-        </div>
-        <span className="h-4 w-px bg-border" />
-        <Button
-          size="sm"
-          variant="ghost"
-          onPress={onOpenConnections}
-          className="h-6 gap-1 px-1.5 text-xs font-medium text-accent whitespace-nowrap"
-        >
-          <Cpu className="size-3.5" />
-          Buses ({buses.length})
-        </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

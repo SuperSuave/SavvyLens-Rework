@@ -1220,16 +1220,18 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
   return (
     <div className="flex-1 flex overflow-hidden bg-background text-foreground font-sans relative">
-      {/* Collapsible Filter & Behavior Detector Sidebar */}
+      {/* Slide-over Filter & Behavior Detector Panel (overlays the table instead of squeezing it) */}
       {isFilterSidebarOpen && (
-        <FilterSidebarPanel
-          config={behaviorConfig}
-          onChangeConfig={setBehaviorConfig}
-          analysis={behaviorAnalysis}
-          discoveredIds={discoveredIds}
-          onClose={() => setIsFilterSidebarOpen(false)}
-          onNotify={onNotify}
-        />
+        <div className="absolute inset-y-0 left-0 z-30 flex shadow-2xl">
+          <FilterSidebarPanel
+            config={behaviorConfig}
+            onChangeConfig={setBehaviorConfig}
+            analysis={behaviorAnalysis}
+            discoveredIds={discoveredIds}
+            onClose={() => setIsFilterSidebarOpen(false)}
+            onNotify={onNotify}
+          />
+        </div>
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -1241,7 +1243,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         >
           <div className="p-3 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-[280px] max-w-2xl">
+          <div className="flex items-center gap-2 flex-1 min-w-[240px]">
             <span
               title={isFilterSidebarOpen ? 'Collapse Filters & Detectors sidebar' : 'Open Filters & Detectors sidebar'}
               className="inline-flex shrink-0"
@@ -1802,14 +1804,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                     </Button>
                   </span>
                 </div>
-              </div>
 
-              <span
-                title={`Windowed view (60 FPS): rendering ${visibleEntries.length} of ${filteredTraceEntries.length.toLocaleString()} frames`}
-                className="inline-flex items-center text-muted/60"
-              >
-                <Info className="size-3.5" />
-              </span>
+                <span
+                  title={`Windowed view (60 FPS): rendering ${visibleEntries.length} of ${filteredTraceEntries.length.toLocaleString()} frames`}
+                  className="inline-flex items-center text-muted/60"
+                >
+                  <Info className="size-3.5" />
+                </span>
+              </div>
             </>
           )}
 
@@ -2841,7 +2843,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Previous 5 States */}
+                    {/* Previous 5 States (hidden when none exist) */}
+                    {messageStates.prevStates.length > 0 && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs text-muted">
                         <span className="font-semibold text-foreground/85 flex items-center space-x-1.5">
@@ -2853,12 +2856,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                         <span className="text-xs text-muted">Prior in Time</span>
                       </div>
 
-                      {messageStates.prevStates.length === 0 ? (
-                        <div className="p-3 bg-background rounded-lg border border-border text-muted/70 text-center text-xs">
-                          Initial state: No previous occurrences of {selectedFrame.id} in this session.
-                        </div>
-                      ) : (
-                        messageStates.prevStates.map((stateItem) => (
+                      {messageStates.prevStates.map((stateItem) => (
                           <div
                             key={stateItem.relativeOffset}
                             className="bg-background p-2.5 rounded-lg border border-border hover:border-border-secondary transition space-y-1.5"
@@ -2910,9 +2908,9 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               })}
                             </div>
                           </div>
-                        ))
-                      )}
+                        ))}
                     </div>
+                    )}
 
                     {/* Next 5 States */}
                     <div className="space-y-2">

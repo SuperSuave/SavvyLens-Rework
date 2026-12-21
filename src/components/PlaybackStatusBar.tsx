@@ -8,6 +8,7 @@ import { buildGlobalBusMap, GlobalBusDescriptor } from '../utils/busManager';
 interface PlaybackStatusBarProps {
   connections: ConnectionConfig[];
   globalBuses?: GlobalBusDescriptor[];
+  onOpenConnections?: () => void;
   isCapturing: boolean;
   setIsCapturing: (val: boolean) => void;
   frameCount: number;
@@ -27,6 +28,7 @@ interface PlaybackStatusBarProps {
 export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   connections,
   globalBuses,
+  onOpenConnections,
   isCapturing,
   setIsCapturing,
   frameCount,
@@ -48,7 +50,6 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   const buses = globalBuses ?? buildGlobalBusMap(connections);
   const onlineBusCount = buses.filter(b => b.connectionStatus === 'Connected' && b.enabled).length;
   const compactBusSummary = buses
-    .slice(0, 2)
     .map(b =>
       b.canFdEnabled
         ? `can${b.globalBus}:FD ${formatBitrate(b.dataBitrate || 2000000).replace('bps', '')}`
@@ -77,8 +78,8 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   return (
     <footer className="z-30 flex h-12 shrink-0 select-none items-center justify-between gap-3 border-t border-border bg-surface px-4 text-xs text-muted">
       {/* Left connection & status */}
-      <div className="flex min-w-[240px] items-center gap-4">
-        <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           <span className={`size-2.5 shrink-0 rounded-full ${isConnected ? 'bg-success' : 'bg-danger'}`} />
           <span className="max-w-[140px] truncate font-semibold text-foreground">
             {connectedConns.length > 1
@@ -88,21 +89,25 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
                 : 'No Connection'}
           </span>
         </div>
-        <span className="h-4 w-px bg-border" />
-        <div
-          className="hidden whitespace-nowrap font-mono text-muted xl:block"
-          title={buses.map(b => `can${b.globalBus}: ${b.label} (${b.canFdEnabled ? `FD ${formatBitrate(b.baudRate)}/${formatBitrate(b.dataBitrate || 2000000)}` : formatBitrate(b.baudRate)})`).join('\n')}
+        <span className="h-4 w-px shrink-0 bg-border" />
+        <button
+          type="button"
+          onClick={onOpenConnections}
+          className="flex min-w-0 cursor-pointer items-center gap-1.5 whitespace-nowrap font-mono text-muted hover:text-foreground"
+          title={`${buses.map(b => `can${b.globalBus}: ${b.label} (${b.canFdEnabled ? `FD ${formatBitrate(b.baudRate)}/${formatBitrate(b.dataBitrate || 2000000)}` : formatBitrate(b.baudRate)})`).join('\n')}\nClick to configure buses`}
         >
-          Buses:{' '}
-          <span className="font-medium text-foreground">
-            {onlineBusCount > 0 ? `${onlineBusCount} online` : `${buses.length} cfg`}
+          <span className="shrink-0">
+            Buses:{' '}
+            <span className="font-medium text-foreground">
+              {onlineBusCount > 0 ? `${onlineBusCount} online` : `${buses.length} cfg`}
+            </span>
           </span>
           {compactBusSummary && (
-            <span className="ml-1.5 text-[10px] text-muted">({compactBusSummary}{buses.length > 2 ? '…' : ''})</span>
+            <span className="truncate text-[10px] text-muted">({compactBusSummary})</span>
           )}
-        </div>
-        <span className="h-4 w-px bg-border" />
-        <div className="whitespace-nowrap font-mono text-muted">
+        </button>
+        <span className="h-4 w-px shrink-0 bg-border" />
+        <div className="shrink-0 whitespace-nowrap font-mono text-muted">
           Frames: <span className="font-medium text-foreground">{frameCount.toLocaleString()}</span>
           {uniqueIdCount !== undefined && (
             <>
@@ -113,7 +118,7 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
       </div>
 
       {/* Center Media Editing Scrubber / Playback Bar */}
-      <div className="flex w-[520px] max-w-full items-center gap-3">
+      <div className="flex min-w-[200px] max-w-[460px] flex-1 items-center gap-3">
         {/* Jump to Start */}
         <span title={isCapturing ? 'Playback disabled while capturing' : 'Jump to Trace Start (0.00s)'} className="inline-flex">
           <Button

@@ -934,11 +934,8 @@ export default function App() {
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        connections={connections}
-        globalBuses={globalBuses}
         isCapturing={isCapturing}
         setIsCapturing={setIsCapturing}
-        onOpenConnections={() => setIsConnModalOpen(true)}
         onExportLogs={handleExportLogs}
         onExportFilteredLogs={() => handleExportFilteredLogs()}
         filteredFrameCount={filteredFrameCount}
@@ -1098,6 +1095,7 @@ export default function App() {
       <PlaybackStatusBar
         connections={connections}
         globalBuses={globalBuses}
+        onOpenConnections={() => setIsConnModalOpen(true)}
         isCapturing={isCapturing}
         setIsCapturing={val => {
           setIsCapturing(val);

@@ -178,7 +178,7 @@ export const SenderView: React.FC<SenderViewProps> = ({ globalBuses = [], onSend
                 }}
               >
                 <Label>Target Bus Channel</Label>
-                <Select.Trigger className="font-mono">
+                <Select.Trigger className="font-mono whitespace-nowrap">
                   <Select.Value />
                   <Select.Indicator />
                 </Select.Trigger>
@@ -189,7 +189,7 @@ export const SenderView: React.FC<SenderViewProps> = ({ globalBuses = [], onSend
                         const mode = b.canFdEnabled
                           ? `FD ${formatBitrate(b.baudRate)}/${formatBitrate(b.dataBitrate || 2000000)}`
                           : `Classic ${formatBitrate(b.baudRate)}`;
-                        const label = `can${b.globalBus} — ${mode} · ${b.label}`;
+                        const label = `can${b.globalBus} · ${mode}`;
                         return (
                           <ListBox.Item key={b.globalBus} id={String(b.globalBus)} textValue={label}>
                             {label}
