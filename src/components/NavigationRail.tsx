@@ -63,12 +63,12 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
     <nav
       id="sidebar-navigation"
       aria-label="Sidebar Navigation"
-      className={`flex shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-surface select-none transition-all duration-200 ${
+      className={`flex shrink-0 flex-col overflow-hidden border-r border-border bg-surface select-none transition-all duration-200 ${
         isCollapsed ? 'w-16 p-2' : 'w-64 p-3'
       }`}
     >
       {/* Nav items list */}
-      <div className="space-y-3">
+      <div className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto pr-1">
         {groups.map((group, groupIdx) => (
           <div
             key={group.label}
@@ -141,7 +141,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
       </div>
 
       {/* Footer Status Widget */}
-      <div className="mt-auto border-t border-separator pt-3">
+      <div className="mt-2 shrink-0 border-t border-separator pt-3">
         {isCollapsed ? (
           <div
             title="CAN Bus: Active (Load: 24.5%, Errors: 0)"

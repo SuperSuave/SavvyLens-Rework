@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Wifi, Radio, Bookmark as BookmarkIcon, Sliders, Play, Pause,
   Trash2, Send, Plus, Search, Eye, ArrowLeft
@@ -6,6 +6,23 @@ import {
 import { Button, Card, Chip, Input, Label, TextField } from '@heroui/react';
 import { CANFrame, ConnectionConfig, DBCMessage, Bookmark, CANMessageTrigger } from '../types';
 import { getBusBadgeClass, makeBusIdKey } from '../utils/busManager';
+import { analyzeFrameSignals, analyzeSurroundingCorrelations } from '../utils/signalAnalysis';
+import { decodeDbcSignal, getSignalByteSpan } from '../utils/canFd';
+
+const signalTypeBadgeClass = (type: string) => {
+  switch (type) {
+    case 'Rolling Counter':
+      return 'bg-success/20 text-success border-success/40';
+    case 'Checksum / CRC':
+    case 'Analog / Continuous':
+    case 'Bitfield / Discrete Flags':
+      return 'bg-accent/20 text-accent border-accent/40';
+    case 'State Machine / Enum':
+      return 'bg-warning/20 text-warning border-warning/40';
+    default:
+      return 'bg-surface-secondary text-foreground/85 border-border';
+  }
+};
 
 interface MobileCompanionViewProps {
   frames: CANFrame[];
@@ -42,6 +59,8 @@ export function MobileCompanionView({
   const [selectedFrame, setSelectedFrame] = useState<CANFrame | null>(null);
   const [snifferViewMode, setSnifferViewMode] = useState<'grouped' | 'stream'>('grouped');
   const [filterQuery, setFilterQuery] = useState('');
+  const [inspectorTab, setInspectorTab] = useState<'payload' | 'matrix' | 'signals' | 'correlated'>('payload');
+  const [correlationWindowMs, setCorrelationWindowMs] = useState(500);
 
   // Quick Sender State
   const [txId, setTxId] = useState('0x123');
@@ -75,6 +94,21 @@ export function MobileCompanionView({
     g.frame.id.toLowerCase().includes(filterQuery.toLowerCase()) ||
     (g.frame.name && g.frame.name.toLowerCase().includes(filterQuery.toLowerCase()))
   );
+
+  const matchedDbcMsg = selectedFrame
+    ? dbcMessages.find(m => m.hexId.toLowerCase() === selectedFrame.id.toLowerCase() || m.id === selectedFrame.decimalId)
+    : null;
+
+  const signalAnalysis = useMemo(() => {
+    if (!selectedFrame) return null;
+    const matching = frames.filter(f => f.id.toLowerCase() === selectedFrame.id.toLowerCase());
+    return analyzeFrameSignals(matching.length > 250 ? matching.slice(-250) : matching, selectedFrame);
+  }, [selectedFrame, frames]);
+
+  const correlatedEvents = useMemo(() => {
+    if (!selectedFrame) return [];
+    return analyzeSurroundingCorrelations(frames, selectedFrame, correlationWindowMs);
+  }, [selectedFrame, frames, correlationWindowMs]);
 
   const handleSendQuick = () => {
     try {
@@ -264,9 +298,15 @@ export function MobileCompanionView({
                     onClick={() => { setSelectedFrame(f); setMobileTab('inspector'); }}
                     className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-separator bg-surface p-2.5 text-xs active:bg-surface-secondary"
                   >
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <span className="shrink-0 text-[10px] text-muted">{f.timestamp.toFixed(2)}s</span>
                       <span className="shrink-0 font-bold text-accent">{f.id}</span>
+                      <span
+                        className={`shrink-0 rounded border px-1 py-0.5 font-mono text-[10px] font-bold ${getBusBadgeClass(f.bus, f.isFd || f.data.length > 8)}`}
+                        title={`Bus channel can${f.bus}`}
+                      >
+                        can{f.bus}
+                      </span>
                       <span className="min-w-0 break-words text-[11px] text-foreground">{f.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}</span>
                     </div>
                     <span className="shrink-0 whitespace-nowrap text-[10px] text-muted">DLC {f.dlc}</span>
@@ -309,31 +349,228 @@ export function MobileCompanionView({
                   <div><span className="text-muted">Direction:</span> <span className="font-mono text-foreground">{selectedFrame.direction || 'RX'}</span></div>
                 </div>
 
-                {/* Byte Breakdown */}
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-muted">
-                    {selectedFrame.data.length > 0 ? `Payload Bytes (D1 - D${selectedFrame.data.length})` : 'Payload Bytes'}
-                  </h3>
-                  <div className="grid grid-cols-4 gap-2">
-                    {selectedFrame.data.map((b, idx) => (
-                      <div key={idx} className="rounded-lg border border-border bg-background p-2.5 text-center">
-                        <div className="mb-1 font-mono text-[10px] text-muted">D{idx + 1}</div>
-                        <div className="font-mono text-sm font-bold text-accent">
-                          {b.toString(16).toUpperCase().padStart(2, '0')}
-                        </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-muted">{b}</div>
-                      </div>
-                    ))}
-                  </div>
+                {/* Inspector Tabs */}
+                <div className="grid grid-cols-4 gap-1 rounded-lg border border-border bg-background p-1 text-[11px]">
+                  {([
+                    { id: 'payload', label: 'Bytes' },
+                    { id: 'matrix', label: 'Bits' },
+                    { id: 'signals', label: 'Signals' },
+                    { id: 'correlated', label: 'Correlated' },
+                  ] as const).map(tab => (
+                    <Button
+                      key={tab.id}
+                      size="sm"
+                      variant="ghost"
+                      aria-pressed={inspectorTab === tab.id}
+                      onPress={() => setInspectorTab(tab.id)}
+                      className={`h-7 min-h-0 min-w-0 px-1 text-[11px] font-medium ${
+                        inspectorTab === tab.id
+                          ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                          : 'text-muted hover:text-foreground'
+                      }`}
+                    >
+                      {tab.label}
+                    </Button>
+                  ))}
                 </div>
 
-                {/* ASCII Representation */}
-                <div className="rounded-lg border border-border bg-background p-3">
-                  <div className="mb-1 font-mono text-[10px] text-muted">ASCII / String Payload</div>
-                  <div className="rounded border border-separator bg-surface p-2 font-mono text-xs tracking-wider text-success">
-                    {selectedFrame.ascii || '................'}
+                {/* TAB: Payload Bytes + ASCII */}
+                {inspectorTab === 'payload' && (
+                  <>
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-semibold text-muted">
+                        {selectedFrame.data.length > 0 ? `Payload Bytes (D1 - D${selectedFrame.data.length})` : 'Payload Bytes'}
+                      </h3>
+                      <div className="grid grid-cols-4 gap-2">
+                        {selectedFrame.data.map((b, idx) => (
+                          <div key={idx} className="rounded-lg border border-border bg-background p-2.5 text-center">
+                            <div className="mb-1 font-mono text-[10px] text-muted">D{idx + 1}</div>
+                            <div className="font-mono text-sm font-bold text-accent">
+                              {b.toString(16).toUpperCase().padStart(2, '0')}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[10px] text-muted">{b}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-border bg-background p-3">
+                      <div className="mb-1 font-mono text-[10px] text-muted">ASCII / String Payload</div>
+                      <div className="rounded border border-separator bg-surface p-2 font-mono text-xs tracking-wider text-success">
+                        {selectedFrame.ascii || '................'}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* TAB: Bit Matrix */}
+                {inspectorTab === 'matrix' && (
+                  <div className="space-y-2 font-mono text-xs">
+                    {selectedFrame.data.map((byte, bIdx) => {
+                      const xorMask = selectedFrame.changedBits?.[bIdx] || 0;
+                      const isByteChanged = selectedFrame.changedBytes?.[bIdx];
+                      const bitStr = byte.toString(2).padStart(8, '0');
+                      return (
+                        <div
+                          key={bIdx}
+                          className={`rounded-lg border p-2 ${
+                            isByteChanged ? 'border-warning/40 bg-warning-soft' : 'border-border bg-background'
+                          }`}
+                        >
+                          <div className="mb-1 flex items-center justify-between text-[10px] text-muted">
+                            <span>D{bIdx + 1} · 0x{byte.toString(16).toUpperCase().padStart(2, '0')}</span>
+                            {isByteChanged && <span className="font-semibold text-warning-soft-foreground">Changed</span>}
+                          </div>
+                          <div className="grid grid-cols-8 gap-1 text-center text-[11px] font-bold">
+                            {bitStr.split('').map((bitChar, bitPos) => {
+                              const bitIndex = 7 - bitPos;
+                              const bitChanged = (xorMask & (1 << bitIndex)) !== 0;
+                              return (
+                                <div
+                                  key={bitPos}
+                                  title={`Bit ${bitIndex}: ${bitChar}${bitChanged ? ' (Changed)' : ''}`}
+                                  className={`rounded py-1 ${
+                                    bitChanged
+                                      ? 'bg-warning text-warning-foreground font-extrabold ring-1 ring-warning'
+                                      : bitChar === '1'
+                                        ? 'border border-accent/40 bg-accent/30 text-accent'
+                                        : 'border border-border bg-surface text-muted/70'
+                                  }`}
+                                >
+                                  {bitChar}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
+                )}
+
+                {/* TAB: Signals */}
+                {inspectorTab === 'signals' && signalAnalysis && (
+                  <div className="space-y-3">
+                    {matchedDbcMsg ? (
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-semibold text-muted">DBC Decoded Signals</h3>
+                        {matchedDbcMsg.signals.map((sig, sIdx) => {
+                          const decoded = decodeDbcSignal(selectedFrame.data, sig);
+                          const span = getSignalByteSpan(sig);
+                          const byteLabel = span.startByte === span.endByte
+                            ? `D${span.startByte}`
+                            : `D${span.startByte}–D${span.endByte}`;
+                          const decimals = Number.isInteger(sig.factor) && Number.isInteger(sig.offset) ? 0 : 2;
+                          return (
+                            <div key={sIdx} className="rounded-lg border border-border bg-background p-2.5 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate font-medium text-foreground">{sig.name}</span>
+                                <span className="shrink-0 font-mono font-bold text-accent">
+                                  {decoded.physical.toFixed(decimals)} {sig.unit}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[10px] text-muted">
+                                <span>{byteLabel} · Bit {sig.startBit}|{sig.length}</span>
+                                <span>Raw {decoded.raw}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="rounded-lg border border-border bg-background p-2.5 text-[11px] text-muted">
+                        No DBC signal definition found for CAN ID {selectedFrame.id}.
+                      </p>
+                    )}
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-semibold text-muted">Inferred Signal Types</h3>
+                        <span className="font-mono text-[10px] text-muted">
+                          {signalAnalysis.sampleCount} frames analyzed
+                        </span>
+                      </div>
+                      {signalAnalysis.byteAnalyses.map(a => {
+                        const currentByteVal = selectedFrame.data[a.byteIndex] ?? 0;
+                        return (
+                          <div key={a.byteIndex} className="space-y-1.5 rounded-lg border border-border bg-background p-2.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono font-bold text-foreground">
+                                D{a.byteIndex + 1} · 0x{currentByteVal.toString(16).toUpperCase().padStart(2, '0')}
+                              </span>
+                              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${signalTypeBadgeClass(a.inferredType)}`}>
+                                {a.inferredType}
+                              </span>
+                            </div>
+                            <p className="text-[11px] leading-relaxed text-muted">{a.explanation}</p>
+                            <div className="flex items-center justify-between font-mono text-[10px] text-muted">
+                              <span>Confidence {a.confidence}%</span>
+                              <span>Range 0x{a.min.toString(16).toUpperCase()}–0x{a.max.toString(16).toUpperCase()}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB: Surrounding Correlated Messages */}
+                {inspectorTab === 'correlated' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1">
+                      <span className="px-1.5 text-[10px] text-muted">Window</span>
+                      {[100, 250, 500, 1000, 2500, 5000].map(ms => (
+                        <Button
+                          key={ms}
+                          size="sm"
+                          variant="ghost"
+                          onPress={() => setCorrelationWindowMs(ms)}
+                          className={`h-6 min-h-0 flex-1 px-1 font-mono text-[10px] font-medium ${
+                            correlationWindowMs === ms
+                              ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                              : 'text-muted hover:text-foreground'
+                          }`}
+                        >
+                          ±{ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}
+                        </Button>
+                      ))}
+                    </div>
+
+                    {correlatedEvents.length === 0 ? (
+                      <p className="rounded-lg border border-border bg-background p-3 text-center text-[11px] text-muted">
+                        No correlated messages in ±{correlationWindowMs}ms window.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {correlatedEvents.map(event => (
+                          <div key={event.id} className="space-y-1.5 rounded-lg border border-border bg-background p-2.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="shrink-0 font-mono font-bold text-accent">{event.id}</span>
+                                <span className="truncate text-[11px] text-foreground">{event.name || 'Unknown'}</span>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                                  event.correlationStrength === 'High'
+                                    ? 'border-success/40 bg-success/20 text-success'
+                                    : event.correlationStrength === 'Medium'
+                                      ? 'border-accent/40 bg-accent/20 text-accent'
+                                      : 'border-border bg-surface text-muted'
+                                }`}
+                              >
+                                {event.timeOffsetMs >= 0 ? `+${event.timeOffsetMs}` : event.timeOffsetMs}ms
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-muted">{event.reason}</p>
+                            <div className="font-mono text-[10px] text-muted">
+                              Payload: {event.sampleData.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </Card>
             ) : (
               <div className="space-y-3 py-16 text-center text-muted">
