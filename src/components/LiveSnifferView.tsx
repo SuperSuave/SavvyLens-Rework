@@ -7,6 +7,7 @@ import {
   Pause, Play, Table as TableIcon, Layers, ArrowRight, Maximize2, Minimize2,
   PanelLeftOpen, PanelLeftClose, Repeat, Download
 } from 'lucide-react';
+import { Alert, Button, Card, Chip, Input, Label, ListBox, Select, TextField } from '@heroui/react';
 import { CANFrame, DBCMessage, CANMessageTrigger } from '../types';
 import { 
   analyzeFrameSignals, 
@@ -1011,24 +1012,24 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   const getSignalTypeBadge = (type: InferredSignalType) => {
     switch (type) {
       case 'Rolling Counter':
-        return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+        return 'bg-success/20 text-success border-success/40';
       case 'Checksum / CRC':
-        return 'bg-purple-500/20 text-purple-300 border-purple-500/40';
+        return 'bg-accent/20 text-accent border-accent/40';
       case 'Static Constant':
-        return 'bg-slate-800 text-slate-300 border-slate-700';
+        return 'bg-surface-secondary text-foreground/85 border-border';
       case 'Analog / Continuous':
-        return 'bg-blue-500/20 text-blue-300 border-blue-500/40';
+        return 'bg-accent/20 text-accent border-accent/40';
       case 'Bitfield / Discrete Flags':
-        return 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40';
+        return 'bg-accent/20 text-accent border-accent/40';
       case 'State Machine / Enum':
-        return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+        return 'bg-warning/20 text-warning border-warning/40';
       default:
-        return 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40';
+        return 'bg-accent/20 text-accent border-accent/40';
     }
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-950 text-slate-100 font-sans relative">
+    <div className="flex-1 flex overflow-hidden bg-background text-foreground font-sans relative">
       {/* Collapsible Filter & Behavior Detector Sidebar */}
       {isFilterSidebarOpen && (
         <FilterSidebarPanel
@@ -1043,49 +1044,60 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* SavvyLens Enhanced Toolbar */}
-        <div className="p-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 select-none">
+        <div className="p-3 bg-surface border-b border-border flex flex-wrap items-center justify-between gap-3 select-none">
           <div className="flex items-center space-x-2 flex-1 min-w-[280px] max-w-xl">
-            <button
-              type="button"
-              onClick={() => setIsFilterSidebarOpen(prev => !prev)}
+            <span
               title={isFilterSidebarOpen ? 'Collapse Filters & Detectors sidebar' : 'Open Filters & Detectors sidebar'}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
-                isFilterSidebarOpen || activeSidebarFilterCount > 0
-                  ? 'bg-blue-600/20 border-blue-500/50 text-blue-300 hover:bg-blue-600/30'
-                  : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:border-slate-600'
-              }`}
+              className="inline-flex shrink-0"
             >
-              {isFilterSidebarOpen ? (
-                <PanelLeftClose className="w-3.5 h-3.5" />
-              ) : (
-                <PanelLeftOpen className="w-3.5 h-3.5" />
-              )}
-              <span>Filters</span>
-              {activeSidebarFilterCount > 0 && (
-                <span className="font-mono tabular-nums text-[10px] text-blue-200">
-                  ({activeSidebarFilterCount})
-                </span>
-              )}
-            </button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onPress={() => setIsFilterSidebarOpen(prev => !prev)}
+                className={`h-8 gap-1.5 whitespace-nowrap border text-xs font-semibold ${
+                  isFilterSidebarOpen || activeSidebarFilterCount > 0
+                    ? 'border-accent/50 bg-accent-soft text-accent hover:bg-accent-soft-hover'
+                    : 'border-border bg-surface-secondary text-foreground/85 hover:text-foreground'
+                }`}
+              >
+                {isFilterSidebarOpen ? (
+                  <PanelLeftClose className="size-3.5" />
+                ) : (
+                  <PanelLeftOpen className="size-3.5" />
+                )}
+                <span>Filters</span>
+                {activeSidebarFilterCount > 0 && (
+                  <span className="font-mono tabular-nums text-[10px]">
+                    ({activeSidebarFilterCount})
+                  </span>
+                )}
+              </Button>
+            </span>
 
             <div className="relative w-full">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-              <input
+              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted" />
+              <Input
                 id="savvylens-search-input"
                 type="text"
                 placeholder="Quick search: 0x2A0, D10:3C, data:DE AD, ASCII..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-8 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 font-mono"
+                className="h-8 w-full py-1 pl-9 pr-8 font-mono text-xs"
               />
               {searchTerm && (
-                <button 
-                  onClick={() => setSearchTerm('')}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white"
-                  title="Clear search"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <span title="Clear search" className="absolute right-1 top-1/2 z-10 inline-flex -translate-y-1/2">
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Clear search"
+                    onPress={() => setSearchTerm('')}
+                    className="size-6 min-h-0 min-w-0"
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </span>
               )}
             </div>
           </div>
@@ -1093,290 +1105,374 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           {/* Performance View Mode Toggle & Quick Filter Pills */}
           <div className="flex items-center space-x-2 flex-wrap gap-y-2">
             {/* Quick Behavior Detector Toggles (Cycle Off -> Highlight -> Show Only) */}
-            <div className="flex items-center space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
-              <button
-                type="button"
-                onClick={() =>
-                  setBehaviorConfig(prev => ({
-                    ...prev,
-                    cadence: {
-                      ...prev.cadence,
-                      mode:
-                        prev.cadence.mode === 'off'
-                          ? 'highlight'
-                          : prev.cadence.mode === 'highlight'
-                          ? 'show_only'
-                          : 'off',
-                    },
-                  }))
-                }
+            <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1 text-xs">
+              <span
                 title="Cycle Cadence Shift detector: Off → Highlight → Show Only (±1 ctx)"
-                className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1 transition cursor-pointer whitespace-nowrap ${
-                  behaviorConfig.cadence.mode === 'show_only'
-                    ? 'bg-cyan-600 text-white'
-                    : behaviorConfig.cadence.mode === 'highlight'
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                    : 'text-slate-400 hover:text-cyan-300'
-                }`}
+                className="inline-flex"
               >
-                <Activity className="w-3 h-3" />
-                <span>
-                  Cadence
-                  {behaviorConfig.cadence.mode === 'show_only'
-                    ? ' (Only)'
-                    : behaviorConfig.cadence.mode === 'highlight'
-                    ? ' (On)'
-                    : ''}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setBehaviorConfig(prev => ({
-                    ...prev,
-                    burst: {
-                      ...prev.burst,
-                      mode:
-                        prev.burst.mode === 'off'
-                          ? 'highlight'
-                          : prev.burst.mode === 'highlight'
-                          ? 'show_only'
-                          : 'off',
-                    },
-                  }))
-                }
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onPress={() =>
+                    setBehaviorConfig(prev => ({
+                      ...prev,
+                      cadence: {
+                        ...prev.cadence,
+                        mode:
+                          prev.cadence.mode === 'off'
+                            ? 'highlight'
+                            : prev.cadence.mode === 'highlight'
+                            ? 'show_only'
+                            : 'off',
+                      },
+                    }))
+                  }
+                  className={`h-7 min-h-0 gap-1 whitespace-nowrap px-2 text-xs font-medium ${
+                    behaviorConfig.cadence.mode === 'show_only'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : behaviorConfig.cadence.mode === 'highlight'
+                      ? 'bg-accent-soft text-accent hover:bg-accent-soft-hover'
+                      : 'text-muted hover:text-accent'
+                  }`}
+                >
+                  <Activity className="size-3" />
+                  <span>
+                    Cadence
+                    {behaviorConfig.cadence.mode === 'show_only'
+                      ? ' (Only)'
+                      : behaviorConfig.cadence.mode === 'highlight'
+                      ? ' (On)'
+                      : ''}
+                  </span>
+                </Button>
+              </span>
+              <span
                 title="Cycle E-GMP Repeat Burst detector: Off → Highlight → Show Only (±1 ctx)"
-                className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1 transition cursor-pointer whitespace-nowrap ${
-                  behaviorConfig.burst.mode === 'show_only'
-                    ? 'bg-indigo-600 text-white'
-                    : behaviorConfig.burst.mode === 'highlight'
-                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
-                    : 'text-slate-400 hover:text-indigo-300'
-                }`}
+                className="inline-flex"
               >
-                <Repeat className="w-3 h-3" />
-                <span>
-                  {behaviorConfig.burst.minRepeats}× Burst
-                  {behaviorConfig.burst.mode === 'show_only'
-                    ? ' (Only)'
-                    : behaviorConfig.burst.mode === 'highlight'
-                    ? ' (On)'
-                    : ''}
-                </span>
-              </button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onPress={() =>
+                    setBehaviorConfig(prev => ({
+                      ...prev,
+                      burst: {
+                        ...prev.burst,
+                        mode:
+                          prev.burst.mode === 'off'
+                            ? 'highlight'
+                            : prev.burst.mode === 'highlight'
+                            ? 'show_only'
+                            : 'off',
+                      },
+                    }))
+                  }
+                  className={`h-7 min-h-0 gap-1 whitespace-nowrap px-2 text-xs font-medium ${
+                    behaviorConfig.burst.mode === 'show_only'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : behaviorConfig.burst.mode === 'highlight'
+                      ? 'bg-accent-soft text-accent hover:bg-accent-soft-hover'
+                      : 'text-muted hover:text-accent'
+                  }`}
+                >
+                  <Repeat className="size-3" />
+                  <span>
+                    {behaviorConfig.burst.minRepeats}× Burst
+                    {behaviorConfig.burst.mode === 'show_only'
+                      ? ' (Only)'
+                      : behaviorConfig.burst.mode === 'highlight'
+                      ? ' (On)'
+                      : ''}
+                  </span>
+                </Button>
+              </span>
             </div>
             {/* View Mode Switcher: Trace Stream on left (default), Sniffer (Grouped) on right */}
-            <div className="flex items-center space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
-              <button
-                onClick={() => setViewMode('trace')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer ${
-                  viewMode === 'trace'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-400 hover:text-white'
-                }`}
+            <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1">
+              <span
                 title="Trace Stream: Chronological streaming log with virtualized smooth 60 FPS scrolling and smart sorting"
+                className="inline-flex"
               >
-                <History className="w-3.5 h-3.5" />
-                <span>Trace Stream</span>
-              </button>
-              <button
-                onClick={() => setViewMode('sniffer')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer ${
-                  viewMode === 'sniffer'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-400 hover:text-white'
-                }`}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setViewMode('trace')}
+                  className={`h-7 min-h-0 gap-1.5 px-2.5 text-xs font-semibold ${
+                    viewMode === 'trace'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <History className="size-3.5" />
+                  <span>Trace Stream</span>
+                </Button>
+              </span>
+              <span
                 title="Sniffer Mode: Groups messages by unique CAN ID with period, frequency, and live delta highlights"
+                className="inline-flex"
               >
-                <Radio className="w-3.5 h-3.5" />
-                <span>Sniffer (Grouped)</span>
-              </button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setViewMode('sniffer')}
+                  className={`h-7 min-h-0 gap-1.5 px-2.5 text-xs font-semibold ${
+                    viewMode === 'sniffer'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <Radio className="size-3.5" />
+                  <span>Sniffer (Grouped)</span>
+                </Button>
+              </span>
             </div>
 
             {/* SavvyLens Quick Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800 text-xs">
-              <button
-                onClick={() => setFilterMode('all')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
-                  filterMode === 'all' 
-                    ? 'bg-blue-600 text-white shadow-xs' 
-                    : 'text-slate-400 hover:text-slate-200'
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-background/80 p-1 text-xs">
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setFilterMode('all')}
+                className={`h-7 min-h-0 px-2 text-xs font-medium ${
+                  filterMode === 'all'
+                    ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                    : 'text-muted hover:text-foreground'
                 }`}
               >
                 All
-              </button>
-              <button
-                onClick={() => setFilterMode('changed')}
-                title="SavvyLens: Show only frames with changed data bytes/bits"
-                className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1 transition cursor-pointer ${
-                  filterMode === 'changed' 
-                    ? 'bg-amber-600 text-white shadow-xs' 
-                    : 'text-slate-400 hover:text-amber-300'
-                }`}
-              >
-                <Zap className="w-3 h-3" />
-                <span>Changed Bits</span>
-              </button>
-              <button
-                onClick={() => setFilterMode('new_ids')}
-                title="SavvyLens: Show only newly introduced CAN IDs"
-                className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1 transition cursor-pointer ${
-                  filterMode === 'new_ids' 
-                    ? 'bg-indigo-600 text-white shadow-xs' 
-                    : 'text-slate-400 hover:text-indigo-300'
-                }`}
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>New IDs</span>
-              </button>
-              <button
-                onClick={() => setFilterMode('fd')}
-                title="Show only CAN FD frames (up to 64-byte payloads)"
-                className={`px-2 py-1 rounded-lg font-mono font-semibold transition cursor-pointer ${
-                  filterMode === 'fd' 
-                    ? 'bg-cyan-600 text-white shadow-xs' 
-                    : 'text-slate-400 hover:text-cyan-300'
-                }`}
-              >
-                FD
-              </button>
-              <button
-                onClick={() => setFilterMode('rx')}
-                className={`px-2 py-1 rounded-lg font-medium transition cursor-pointer ${
-                  filterMode === 'rx' 
-                    ? 'bg-emerald-600 text-white shadow-xs' 
-                    : 'text-slate-400 hover:text-emerald-300'
+              </Button>
+              <span title="SavvyLens: Show only frames with changed data bytes/bits" className="inline-flex">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setFilterMode('changed')}
+                  className={`h-7 min-h-0 gap-1 px-2 text-xs font-medium ${
+                    filterMode === 'changed'
+                      ? 'bg-warning text-warning-foreground hover:bg-warning-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <Zap className="size-3" />
+                  <span>Changed Bits</span>
+                </Button>
+              </span>
+              <span title="SavvyLens: Show only newly introduced CAN IDs" className="inline-flex">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setFilterMode('new_ids')}
+                  className={`h-7 min-h-0 gap-1 px-2 text-xs font-medium ${
+                    filterMode === 'new_ids'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <Sparkles className="size-3" />
+                  <span>New IDs</span>
+                </Button>
+              </span>
+              <span title="Show only CAN FD frames (up to 64-byte payloads)" className="inline-flex">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setFilterMode('fd')}
+                  className={`h-7 min-h-0 px-2 font-mono text-xs font-semibold ${
+                    filterMode === 'fd'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  FD
+                </Button>
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setFilterMode('rx')}
+                className={`h-7 min-h-0 px-2 text-xs font-medium ${
+                  filterMode === 'rx'
+                    ? 'bg-success text-success-foreground hover:bg-success-hover'
+                    : 'text-muted hover:text-foreground'
                 }`}
               >
                 RX
-              </button>
-              <button
-                onClick={() => setFilterMode('diverged')}
-                title="SavvyLens: Show only CAN IDs with active pulses or baseline divergence"
-                className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1 transition cursor-pointer ${
-                  filterMode === 'diverged' 
-                    ? 'bg-rose-600 text-white shadow-xs' 
-                    : 'text-slate-400 hover:text-rose-300'
-                }`}
-              >
-                <Zap className="w-3 h-3" />
-                <span>Pulses / Diverged</span>
-              </button>
-              <button
-                onClick={() => setFilterMode('tx')}
-                className={`px-2 py-1 rounded-lg font-medium transition cursor-pointer ${
-                  filterMode === 'tx' 
-                    ? 'bg-amber-600 text-white shadow-xs' 
-                    : 'text-slate-400 hover:text-amber-300'
+              </Button>
+              <span title="SavvyLens: Show only CAN IDs with active pulses or baseline divergence" className="inline-flex">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setFilterMode('diverged')}
+                  className={`h-7 min-h-0 gap-1 px-2 text-xs font-medium ${
+                    filterMode === 'diverged'
+                      ? 'bg-danger text-danger-foreground hover:bg-danger-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <Zap className="size-3" />
+                  <span>Pulses / Diverged</span>
+                </Button>
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setFilterMode('tx')}
+                className={`h-7 min-h-0 px-2 text-xs font-medium ${
+                  filterMode === 'tx'
+                    ? 'bg-warning text-warning-foreground hover:bg-warning-hover'
+                    : 'text-muted hover:text-foreground'
                 }`}
               >
                 TX
-              </button>
+              </Button>
             </div>
           </div>
 
           {/* Actions & Toggles */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setHighlightChanges(!highlightChanges)}
+            <span
               title="SavvyLens: Toggle highlighting of changed data bits and bytes"
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition ${
-                highlightChanges
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
-              }`}
+              className="inline-flex"
             >
-              <Zap className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Highlight Changes</span>
-            </button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setHighlightChanges(!highlightChanges)}
+                className={`h-8 gap-1.5 border text-xs font-medium ${
+                  highlightChanges
+                    ? 'border-warning/40 bg-warning-soft text-warning hover:bg-warning/15'
+                    : 'border-border bg-surface-secondary text-muted hover:text-foreground'
+                }`}
+              >
+                <Zap className="size-3.5" />
+                <span className="hidden sm:inline">Highlight Changes</span>
+              </Button>
+            </span>
 
             {onQuickBookmark && (
-              <button
-                onClick={onQuickBookmark}
+              <span
                 title="SavvyLens: Quick Timeline Bookmark (Shortcut: [B])"
-                className="px-3 py-1.5 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+                className="inline-flex"
               >
-                <BookmarkIcon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Bookmark</span>
-                <span className="font-mono text-[10px] bg-blue-600/40 px-1 rounded text-white">[B]</span>
-              </button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={onQuickBookmark}
+                  className="h-8 gap-1.5 border border-accent/40 bg-accent-soft text-xs font-semibold text-accent hover:bg-accent-soft-hover"
+                >
+                  <BookmarkIcon className="size-3.5" />
+                  <span className="hidden sm:inline">Bookmark</span>
+                  <span className="rounded bg-accent/20 px-1 font-mono text-[10px] text-accent">[B]</span>
+                </Button>
+              </span>
             )}
 
             {onExportFilteredLogs && (
-              <button
-                type="button"
-                onClick={() => onExportFilteredLogs(filteredFrames)}
-                disabled={filteredFrames.length === 0}
+              <span
                 title={`Export ${filteredFrames.length.toLocaleString()} currently filtered CAN frames to SavvyCAN CSV`}
-                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition border border-slate-700 cursor-pointer whitespace-nowrap"
+                className="inline-flex"
               >
-                <Download className="w-3.5 h-3.5 text-blue-400" />
-                <span className="hidden lg:inline">Export Filtered</span>
-              </button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={filteredFrames.length === 0}
+                  onPress={() => onExportFilteredLogs(filteredFrames)}
+                  className="h-8 gap-1.5 whitespace-nowrap text-xs font-medium"
+                >
+                  <Download className="size-3.5 text-accent" />
+                  <span className="hidden lg:inline">Export Filtered</span>
+                </Button>
+              </span>
             )}
 
-            <button
-              onClick={onClearFrames}
-              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition border border-slate-700"
-              title="Clear sniffer frame buffer"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-              <span className="hidden sm:inline">Clear</span>
-            </button>
+            <span title="Clear sniffer frame buffer" className="inline-flex">
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={onClearFrames}
+                className="h-8 gap-1.5 text-xs font-medium"
+              >
+                <Trash2 className="size-3.5 text-danger" />
+                <span className="hidden sm:inline">Clear</span>
+              </Button>
+            </span>
           </div>
         </div>
 
         {/* Baseline Latch & E-GMP Simulation Bar */}
-        <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="px-3 py-2 bg-background/90 border-b border-border flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center space-x-2">
-            <span className="text-slate-400 font-semibold flex items-center space-x-1">
-              <Shield className="w-3.5 h-3.5 text-blue-400" />
+            <span className="text-muted font-semibold flex items-center space-x-1">
+              <Shield className="w-3.5 h-3.5 text-accent" />
               <span>Baseline Latch:</span>
             </span>
 
             {!baselineActive ? (
-              <button
-                onClick={handleCaptureBaseline}
-                className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold flex items-center space-x-1.5 shadow-xs transition"
+              <span
                 title="Lock current frame payloads as steady-state baseline and latch momentary pulses"
+                className="inline-flex"
               >
-                <Zap className="w-3 h-3 text-amber-300" />
-                <span>Capture Baseline</span>
-              </button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onPress={handleCaptureBaseline}
+                  className="h-7 min-h-0 gap-1.5 text-xs font-bold"
+                >
+                  <Zap className="size-3" />
+                  <span>Capture Baseline</span>
+                </Button>
+              </span>
             ) : (
-              <div className="flex items-center space-x-2">
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono font-bold flex items-center space-x-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Locked ({baselineMap.size} IDs)</span>
-                </span>
-                <button
-                  onClick={handleClearBaseline}
-                  className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-medium transition"
+              <div className="flex items-center gap-2">
+                <Chip color="success" variant="soft" size="sm">
+                  <span className="size-2 rounded-full bg-success" />
+                  <Chip.Label className="font-mono font-bold">Locked ({baselineMap.size} IDs)</Chip.Label>
+                </Chip>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onPress={handleClearBaseline}
+                  className="h-7 min-h-0 px-2 text-xs font-medium"
                 >
                   Clear
-                </button>
+                </Button>
               </div>
             )}
 
             {/* Latch Duration Selector */}
-            <div className="flex items-center space-x-1 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-lg text-slate-300 font-mono text-[11px]">
-              <span className="text-slate-500 font-sans">Hold:</span>
-              <select
-                value={latchDurationSec}
-                onChange={e => setLatchDurationSec(Number(e.target.value))}
-                className="bg-transparent text-white focus:outline-hidden cursor-pointer"
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="font-sans text-muted/70">Hold:</span>
+              <Select
+                aria-label="Latch hold duration"
+                className="w-28"
+                value={String(latchDurationSec)}
+                onChange={(key) => {
+                  if (key !== null) setLatchDurationSec(Number(key));
+                }}
               >
-                <option value={5} className="bg-slate-900">5s</option>
-                <option value={10} className="bg-slate-900">10s</option>
-                <option value={30} className="bg-slate-900">30s</option>
-                <option value={0} className="bg-slate-900">Infinite</option>
-              </select>
+                <Select.Trigger className="h-7 min-h-0 px-2 font-mono text-[11px]">
+                  <Select.Value />
+                  <Select.Indicator className="size-3" />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item id="5" textValue="5s">5s<ListBox.ItemIndicator /></ListBox.Item>
+                    <ListBox.Item id="10" textValue="10s">10s<ListBox.ItemIndicator /></ListBox.Item>
+                    <ListBox.Item id="30" textValue="30s">30s<ListBox.ItemIndicator /></ListBox.Item>
+                    <ListBox.Item id="0" textValue="Infinite">Infinite<ListBox.ItemIndicator /></ListBox.Item>
+                  </ListBox>
+                </Select.Popover>
+              </Select>
             </div>
 
             {latchedPulses.size > 0 && (
-              <span className="text-amber-400 font-bold bg-amber-950/60 border border-amber-800/40 px-2 py-0.5 rounded text-[11px] font-mono">
-                {latchedPulses.size} Latched Pulse{latchedPulses.size > 1 ? 's' : ''} (Click byte to correlate)
-              </span>
+              <Chip color="warning" variant="soft" size="sm">
+                <Chip.Label className="font-mono">
+                  {latchedPulses.size} Latched Pulse{latchedPulses.size > 1 ? 's' : ''} (Click byte to correlate)
+                </Chip.Label>
+              </Chip>
             )}
           </div>
 
@@ -1384,135 +1480,190 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         </div>
 
         {/* Mode-Specific Action Bar (Notching, Sorting, Auto-scroll, Row Telemetry) */}
-        <div className="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="px-3 py-1.5 bg-surface/90 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
           {viewMode === 'sniffer' ? (
             <>
-              <div className="flex items-center space-x-2">
-                <span className="text-slate-400 font-medium">SavvyCAN Notcher:</span>
-                <button
-                  onClick={handleNotchAllActiveBits}
-                  className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg font-medium flex items-center space-x-1.5 transition cursor-pointer"
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-muted">SavvyCAN Notcher:</span>
+                <span
                   title="Snapshot all currently toggling bits to eliminate background bus noise (cansniffer notch)"
+                  className="inline-flex"
                 >
-                  <Filter className="w-3 h-3 text-amber-400" />
-                  <span>Notch Active Bits</span>
-                </button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onPress={handleNotchAllActiveBits}
+                    className="h-7 min-h-0 gap-1.5 border border-warning/40 bg-warning-soft px-2 text-xs font-medium text-warning hover:bg-warning/15"
+                  >
+                    <Filter className="size-3" />
+                    <span>Notch Active Bits</span>
+                  </Button>
+                </span>
                 {notchedBitsMap.size > 0 && (
-                  <button
-                    onClick={handleClearNotches}
-                    className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg text-[11px] transition cursor-pointer"
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onPress={handleClearNotches}
+                    className="h-7 min-h-0 text-[11px]"
                   >
                     Reset Notches ({notchedBitsMap.size} IDs)
-                  </button>
+                  </Button>
                 )}
               </div>
 
-              <div className="flex items-center space-x-3">
-                <div className="flex items-center space-x-1.5">
-                  <span className="text-slate-400">Sort by:</span>
-                  <select
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-muted">Sort by:</span>
+                  <Select
+                    aria-label="Sort grouped sniffer rows"
+                    className="w-48"
                     value={snifferSortBy}
-                    onChange={(e) => setSnifferSortBy(e.target.value as any)}
-                    className="bg-slate-950 border border-slate-800 text-white rounded-lg px-2 py-0.5 text-xs font-mono focus:outline-hidden cursor-pointer"
+                    onChange={(key) => {
+                      if (key !== null) setSnifferSortBy(key as any);
+                    }}
                   >
-                    <option value="id">CAN ID (Hex)</option>
-                    <option value="period">Period (Cycle Time)</option>
-                    <option value="count">Message Count</option>
-                    <option value="activity">Last Active (Recency)</option>
-                  </select>
-                  <button
-                    onClick={() => setSnifferSortAsc(!snifferSortAsc)}
-                    className="p-1 bg-slate-950 border border-slate-800 text-slate-300 hover:text-white rounded-lg cursor-pointer"
+                    <Select.Trigger className="h-7 min-h-0 px-2 font-mono text-[11px]">
+                      <Select.Value />
+                      <Select.Indicator className="size-3" />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        <ListBox.Item id="id" textValue="CAN ID (Hex)">CAN ID (Hex)<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="period" textValue="Period (Cycle Time)">Period (Cycle Time)<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="count" textValue="Message Count">Message Count<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="activity" textValue="Last Active (Recency)">Last Active (Recency)<ListBox.ItemIndicator /></ListBox.Item>
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                  <span
                     title={snifferSortAsc ? 'Ascending (Click for Descending)' : 'Descending (Click for Ascending)'}
+                    className="inline-flex"
                   >
-                    {snifferSortAsc ? '▲' : '▼'}
-                  </button>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="secondary"
+                      aria-label={snifferSortAsc ? 'Sort ascending' : 'Sort descending'}
+                      onPress={() => setSnifferSortAsc(!snifferSortAsc)}
+                      className="size-7 min-h-0 min-w-0 font-mono text-[10px]"
+                    >
+                      {snifferSortAsc ? '▲' : '▼'}
+                    </Button>
+                  </span>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/30 font-mono text-[11px]">
-                  {aggregatedSnifferRows.length} Unique CAN IDs
-                </span>
+                <Chip color="accent" variant="soft" size="sm">
+                  <Chip.Label className="font-mono">{aggregatedSnifferRows.length} Unique CAN IDs</Chip.Label>
+                </Chip>
               </div>
             </>
           ) : (
             <>
-              <div className="flex items-center space-x-3 flex-wrap gap-y-1.5">
+              <div className="flex flex-wrap items-center gap-3 gap-y-1.5">
                 {/* Trace Stream Smart Sort Controls */}
-                <div className="flex items-center space-x-1.5">
-                  <span className="text-slate-400 font-medium">Sort by:</span>
-                  <select
+                <div className="flex items-center gap-1.5">
+                  <span className="font-medium text-muted">Sort by:</span>
+                  <Select
+                    aria-label="Sort trace rows"
+                    className="w-56"
                     value={traceSortBy}
-                    onChange={(e) => {
-                      setTraceSortBy(e.target.value as any);
-                      if (e.target.value !== 'time') setAutoScroll(false);
+                    onChange={(key) => {
+                      if (key === null) return;
+                      setTraceSortBy(key as any);
+                      if (key !== 'time') setAutoScroll(false);
                     }}
-                    className="bg-slate-950 border border-slate-800 text-white rounded-lg px-2 py-0.5 text-xs font-mono focus:outline-hidden cursor-pointer"
                   >
-                    <option value="time">Timestamp (Arrival Order)</option>
-                    <option value="id">CAN ID (Hex)</option>
-                    <option value="bus">Bus Channel</option>
-                    <option value="dlc">DLC Length</option>
-                    <option value="name">Message Name</option>
-                    <option value="period">Period (Delta)</option>
-                    <option value="count">Message Count</option>
-                  </select>
-                  <button
-                    onClick={() => {
-                      setTraceSortAsc(!traceSortAsc);
-                      setAutoScroll(false);
-                    }}
-                    className="p-1 bg-slate-950 border border-slate-800 text-slate-300 hover:text-white rounded-lg cursor-pointer"
+                    <Select.Trigger className="h-7 min-h-0 px-2 font-mono text-[11px]">
+                      <Select.Value />
+                      <Select.Indicator className="size-3" />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        <ListBox.Item id="time" textValue="Timestamp (Arrival Order)">Timestamp (Arrival Order)<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="id" textValue="CAN ID (Hex)">CAN ID (Hex)<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="bus" textValue="Bus Channel">Bus Channel<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="dlc" textValue="DLC Length">DLC Length<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="name" textValue="Message Name">Message Name<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="period" textValue="Period (Delta)">Period (Delta)<ListBox.ItemIndicator /></ListBox.Item>
+                        <ListBox.Item id="count" textValue="Message Count">Message Count<ListBox.ItemIndicator /></ListBox.Item>
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                  <span
                     title={traceSortAsc ? 'Ascending (Click for Descending)' : 'Descending (Click for Ascending)'}
+                    className="inline-flex"
                   >
-                    {traceSortAsc ? '▲' : '▼'}
-                  </button>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="secondary"
+                      aria-label={traceSortAsc ? 'Sort ascending' : 'Sort descending'}
+                      onPress={() => {
+                        setTraceSortAsc(!traceSortAsc);
+                        setAutoScroll(false);
+                      }}
+                      className="size-7 min-h-0 min-w-0 font-mono text-[10px]"
+                    >
+                      {traceSortAsc ? '▲' : '▼'}
+                    </Button>
+                  </span>
                 </div>
 
-                <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+                <div className="hidden h-4 w-px bg-border sm:block" />
 
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => setAutoScroll(!autoScroll)}
-                    className={`px-2.5 py-1 rounded-lg font-medium flex items-center space-x-1.5 border transition cursor-pointer ${
-                      autoScroll
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                        : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
-                    }`}
+                <div className="flex items-center gap-2">
+                  <span
                     title={autoScroll ? 'Streaming live (Click to pause follow)' : 'Auto-scroll paused (Click to follow live)'}
+                    className="inline-flex"
                   >
-                    <span className={`w-2 h-2 rounded-full ${autoScroll ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                    <span>{autoScroll ? 'Auto-Scroll ON' : 'Auto-Scroll PAUSED'}</span>
-                  </button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => setAutoScroll(!autoScroll)}
+                      className={`h-7 min-h-0 gap-1.5 border px-2 text-xs font-medium ${
+                        autoScroll
+                          ? 'border-success/40 bg-success-soft text-success hover:bg-success/15'
+                          : 'border-border bg-surface-secondary text-muted hover:text-foreground'
+                      }`}
+                    >
+                      <span className={`size-2 rounded-full ${autoScroll ? 'bg-success' : 'bg-warning'}`} />
+                      <span>{autoScroll ? 'Auto-Scroll ON' : 'Auto-Scroll PAUSED'}</span>
+                    </Button>
+                  </span>
 
-                  <button
-                    onClick={() => {
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => {
                       if (tableContainerRef.current) {
                         tableContainerRef.current.scrollTop = 0;
                         setAutoScroll(false);
                       }
                     }}
-                    className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] transition cursor-pointer"
+                    className="h-7 min-h-0 px-2 text-[11px]"
                   >
                     Jump to Top
-                  </button>
-                  <button
-                    onClick={() => {
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => {
                       if (tableContainerRef.current) {
                         tableContainerRef.current.scrollTop = tableContainerRef.current.scrollHeight;
                         setAutoScroll(true);
                       }
                     }}
-                    className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] transition cursor-pointer"
+                    className="h-7 min-h-0 px-2 text-[11px]"
                   >
                     Jump to Latest
-                  </button>
+                  </Button>
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2">
-                <span className="text-slate-500 text-[11px] font-sans">
+              <div className="flex items-center gap-2">
+                <span className="font-sans text-[11px] text-muted/70">
                   Windowed View (60 FPS):
                 </span>
-                <span className="text-blue-300 font-mono tabular-nums text-[11px]">
+                <span className="font-mono text-[11px] tabular-nums text-accent">
                   Rendering {visibleEntries.length} of {filteredTraceEntries.length.toLocaleString()} frames
                 </span>
               </div>
@@ -1524,7 +1675,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         {viewMode === 'sniffer' ? (
           <div ref={snifferContainerRef} className="flex-1 overflow-auto">
             <table className="min-w-full w-max text-left border-collapse font-mono text-xs">
-              <thead className="bg-slate-900/95 text-slate-400 sticky top-0 border-b border-slate-800 select-none z-10">
+              <thead className="bg-surface/95 text-muted sticky top-0 border-b border-border select-none z-10">
                 <tr>
                   <th className="py-2.5 px-3 font-medium whitespace-nowrap">CAN ID</th>
                   <th className="py-2.5 px-3 font-medium whitespace-nowrap">Message Name</th>
@@ -1538,13 +1689,13 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   <th className="py-2.5 px-3 font-medium text-right">Age</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-900">
+              <tbody className="divide-y divide-separator">
                 {aggregatedSnifferRows.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="text-center py-16 text-slate-500 font-sans">
+                    <td colSpan={10} className="text-center py-16 text-muted/70 font-sans">
                       <div className="max-w-md mx-auto space-y-2">
-                        <p className="font-medium text-slate-400">No CAN IDs match current filter.</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="font-medium text-muted">No CAN IDs match current filter.</p>
+                        <p className="text-xs text-muted/70">
                           Connect hardware, transmit a test frame, or adjust search criteria.
                         </p>
                       </div>
@@ -1573,20 +1724,20 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                         onClick={() => handleSelectFrame(row.frame)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-blue-600/20'
+                            ? 'bg-accent/20'
                             : showBurstCue
-                            ? 'bg-indigo-500/10 hover:bg-indigo-500/15'
+                            ? 'bg-accent/10 hover:bg-accent/15'
                             : showRuleRowHighlight
-                            ? 'bg-amber-500/10 hover:bg-amber-500/15'
-                            : 'hover:bg-slate-900/60'
+                            ? 'bg-warning/10 hover:bg-warning/15'
+                            : 'hover:bg-surface/60'
                         }`}
                       >
-                        <td className="py-2 px-3 align-top font-bold text-blue-400 font-mono tabular-nums">
+                        <td className="py-2 px-3 align-top font-bold text-accent font-mono tabular-nums">
                           <div className="flex items-center flex-wrap gap-1">
                             <span>{row.id}</span>
                             {row.isFd && (
                               <span
-                                className="text-[9px] px-1 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold leading-none"
+                                className="text-[9px] px-1 py-0.5 rounded bg-accent/15 text-accent border border-accent/40 font-mono font-bold leading-none"
                                 title={`CAN FD frame (${row.data.length} bytes, DLC ${row.rawDlc ?? lengthToDlc(row.data.length)})`}
                               >
                                 FD
@@ -1594,7 +1745,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             )}
                             {row.brs && (
                               <span
-                                className="text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/40 font-mono font-bold leading-none"
+                                className="text-[9px] px-1 py-0.5 rounded bg-warning/15 text-warning border border-warning/40 font-mono font-bold leading-none"
                                 title="Bit Rate Switch (BRS) enabled — faster data-phase bitrate"
                               >
                                 BRS
@@ -1602,20 +1753,20 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             )}
                             {row.esi && (
                               <span
-                                className="text-[9px] px-1 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono font-bold leading-none"
+                                className="text-[9px] px-1 py-0.5 rounded bg-danger/15 text-danger border border-danger/40 font-mono font-bold leading-none"
                                 title="Error State Indicator (ESI) — transmitter in error-passive state"
                               >
                                 ESI
                               </span>
                             )}
                             {row.isNewId && (
-                              <span className="text-[10px] font-sans text-indigo-300 font-semibold">
+                              <span className="text-[10px] font-sans text-accent font-semibold">
                                 NEW
                               </span>
                             )}
                             {showCadenceCue && (
                               <span
-                                className="text-[10px] font-mono text-cyan-300 font-semibold"
+                                className="text-[10px] font-mono text-accent font-semibold"
                                 title={`${summary?.cadenceShiftCount} cadence shift event(s) detected on ${row.id}`}
                               >
                                 Δt
@@ -1623,7 +1774,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             )}
                             {showBurstCue && (
                               <span
-                                className="text-[10px] font-mono text-indigo-300 font-semibold"
+                                className="text-[10px] font-mono text-accent font-semibold"
                                 title={`${summary?.repeatBurstCount} repeat burst(s) detected on ${row.id}`}
                               >
                                 {summary?.latestBurstRunLength ?? behaviorConfig.burst.minRepeats}×
@@ -1631,13 +1782,13 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             )}
                           </div>
                         </td>
-                        <td className="py-2 px-3 align-top text-slate-200 font-sans font-medium">{row.name || 'Unknown'}</td>
-                        <td className="py-2 px-3 align-top text-slate-300">can{row.bus}</td>
+                        <td className="py-2 px-3 align-top text-foreground font-sans font-medium">{row.name || 'Unknown'}</td>
+                        <td className="py-2 px-3 align-top text-foreground/85">can{row.bus}</td>
                         <td
-                          className="py-2 px-3 align-top text-slate-400 tabular-nums whitespace-nowrap"
+                          className="py-2 px-3 align-top text-muted tabular-nums whitespace-nowrap"
                           title={row.isFd ? `${row.data.length} bytes (CAN FD DLC ${row.rawDlc ?? lengthToDlc(row.data.length)})` : `${row.dlc} bytes`}
                         >
-                          <span className={row.isFd ? 'text-cyan-300 font-semibold' : ''}>{row.dlc}</span>
+                          <span className={row.isFd ? 'text-accent font-semibold' : ''}>{row.dlc}</span>
                         </td>
 
                         {/* Sniffer Payload with Live Byte Deltas, Known-Noise Suppression & Right-Click Mute */}
@@ -1654,17 +1805,17 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               const isDeviating = baselineActive && baseVal !== undefined && baseVal !== byte;
                               const isByteNotched = notchedMask && ((notchedMask[bIdx] || 0) & 0xFF) !== 0;
 
-                              let colorClass = 'text-slate-300 bg-slate-950/40 border-slate-800/40 hover:border-blue-500/50 hover:text-white';
+                              let colorClass = 'text-foreground/85 bg-background/40 border-border/40 hover:border-accent/50 hover:text-foreground';
                               if (pulse) {
-                                colorClass = 'bg-amber-500/30 text-amber-200 font-bold border-amber-500/80 shadow-xs ring-1 ring-amber-500/40';
+                                colorClass = 'bg-warning/30 text-warning font-bold border-warning/80 shadow-xs ring-1 ring-warning/40';
                               } else if (isDeviating) {
-                                colorClass = 'bg-rose-500/25 text-rose-200 font-bold border-rose-500/50';
+                                colorClass = 'bg-danger/25 text-danger font-bold border-danger/50';
                               } else if (highlightChanges && delta > 0) {
-                                colorClass = 'bg-emerald-500/25 text-emerald-300 font-bold border-emerald-500/50 shadow-xs';
+                                colorClass = 'bg-success/25 text-success font-bold border-success/50 shadow-xs';
                               } else if (highlightChanges && delta < 0) {
-                                colorClass = 'bg-rose-500/25 text-rose-300 font-bold border-rose-500/50 shadow-xs';
+                                colorClass = 'bg-danger/25 text-danger font-bold border-danger/50 shadow-xs';
                               } else if (isByteNotched || isSuppressed || isCounterMasked) {
-                                colorClass = 'text-slate-500 bg-slate-950/20 border-slate-900/40 opacity-65';
+                                colorClass = 'text-muted/70 bg-background/20 border-separator/40 opacity-65';
                               }
 
                               return (
@@ -1691,14 +1842,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                   className={`px-1.5 py-0.5 rounded border transition inline-flex flex-col items-center cursor-pointer relative group ${colorClass}`}
                                 >
                                   <div className="flex items-center space-x-1">
-                                    <span className="text-[8px] text-slate-500 font-sans leading-none pb-0.5 select-none">D{bIdx + 1}</span>
+                                    <span className="text-[8px] text-muted/70 font-sans leading-none pb-0.5 select-none">D{bIdx + 1}</span>
                                     {pulse && (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping inline-block" />
+                                      <span className="w-1.5 h-1.5 rounded-full bg-warning animate-ping inline-block" />
                                     )}
                                   </div>
                                   <span className="leading-none text-[11px]">{hexStr}</span>
                                   {delta !== 0 && (
-                                    <span className={`text-[8px] font-bold leading-none mt-0.5 ${delta > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                    <span className={`text-[8px] font-bold leading-none mt-0.5 ${delta > 0 ? 'text-success' : 'text-danger'}`}>
                                       {delta > 0 ? '+' : '-'}
                                     </span>
                                   )}
@@ -1708,13 +1859,13 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           </div>
                         </td>
 
-                        <td className="py-2 px-3 align-top text-slate-400 font-sans max-w-[140px] truncate" title={row.ascii}>{row.ascii}</td>
-                        <td className={`py-2 px-3 align-top text-right font-mono tabular-nums ${showCadenceCue ? 'text-cyan-300 font-semibold' : 'text-slate-300'}`}>
+                        <td className="py-2 px-3 align-top text-muted font-sans max-w-[140px] truncate" title={row.ascii}>{row.ascii}</td>
+                        <td className={`py-2 px-3 align-top text-right font-mono tabular-nums ${showCadenceCue ? 'text-accent font-semibold' : 'text-foreground/85'}`}>
                           {row.periodMs > 0 ? `${row.periodMs.toFixed(1)}ms` : '—'}
                         </td>
-                        <td className="py-2 px-3 align-top text-right text-slate-300 font-mono tabular-nums">{row.freqHz > 0 ? `${row.freqHz}Hz` : '—'}</td>
-                        <td className="py-2 px-3 align-top text-right text-slate-400 tabular-nums">{row.count.toLocaleString()}</td>
-                        <td className="py-2 px-3 align-top text-right text-slate-500 font-mono tabular-nums text-[11px]">
+                        <td className="py-2 px-3 align-top text-right text-foreground/85 font-mono tabular-nums">{row.freqHz > 0 ? `${row.freqHz}Hz` : '—'}</td>
+                        <td className="py-2 px-3 align-top text-right text-muted tabular-nums">{row.count.toLocaleString()}</td>
+                        <td className="py-2 px-3 align-top text-right text-muted/70 font-mono tabular-nums text-[11px]">
                           {row.lastDeltaSec < 1 ? '<1s' : `${row.lastDeltaSec.toFixed(1)}s`}
                         </td>
                       </tr>
@@ -1728,14 +1879,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           /* TRACE VIEW: Virtualized Chronological 60 FPS Stream */
           <div ref={tableContainerRef} onScroll={handleScroll} className="flex-1 overflow-auto">
             <table className="min-w-full w-max text-left border-collapse font-mono text-xs">
-              <thead className="bg-slate-900/95 text-slate-400 sticky top-0 border-b border-slate-800 select-none z-10">
+              <thead className="bg-surface/95 text-muted sticky top-0 border-b border-border select-none z-10">
                 <tr>
                   <th 
                     onClick={() => {
                       if (traceSortBy === 'time') setTraceSortAsc(!traceSortAsc);
                       else { setTraceSortBy('time'); setTraceSortAsc(true); }
                     }}
-                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-white transition select-none"
+                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-foreground transition select-none"
                     title="Sort by Timestamp (Arrival Order)"
                   >
                     Timestamp {traceSortBy === 'time' && (traceSortAsc ? '▲' : '▼')}
@@ -1745,7 +1896,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                       if (traceSortBy === 'bus') setTraceSortAsc(!traceSortAsc);
                       else { setTraceSortBy('bus'); setTraceSortAsc(true); setAutoScroll(false); }
                     }}
-                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-white transition select-none"
+                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-foreground transition select-none"
                     title="Sort by Bus Channel"
                   >
                     Bus {traceSortBy === 'bus' && (traceSortAsc ? '▲' : '▼')}
@@ -1756,7 +1907,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                       if (traceSortBy === 'id') setTraceSortAsc(!traceSortAsc);
                       else { setTraceSortBy('id'); setTraceSortAsc(true); setAutoScroll(false); }
                     }}
-                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-white transition select-none"
+                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-foreground transition select-none"
                     title="Sort by CAN ID"
                   >
                     CAN ID {traceSortBy === 'id' && (traceSortAsc ? '▲' : '▼')}
@@ -1766,7 +1917,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                       if (traceSortBy === 'name') setTraceSortAsc(!traceSortAsc);
                       else { setTraceSortBy('name'); setTraceSortAsc(true); setAutoScroll(false); }
                     }}
-                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-white transition select-none"
+                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-foreground transition select-none"
                     title="Sort by Message Name"
                   >
                     Message Name {traceSortBy === 'name' && (traceSortAsc ? '▲' : '▼')}
@@ -1776,7 +1927,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                       if (traceSortBy === 'dlc') setTraceSortAsc(!traceSortAsc);
                       else { setTraceSortBy('dlc'); setTraceSortAsc(true); setAutoScroll(false); }
                     }}
-                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-white transition select-none"
+                    className="py-2.5 px-3 font-medium cursor-pointer hover:text-foreground transition select-none"
                     title="Sort by DLC Length"
                   >
                     DLC {traceSortBy === 'dlc' && (traceSortAsc ? '▲' : '▼')}
@@ -1788,20 +1939,20 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                       if (traceSortBy === 'count') setTraceSortAsc(!traceSortAsc);
                       else { setTraceSortBy('count'); setTraceSortAsc(true); setAutoScroll(false); }
                     }}
-                    className="py-2.5 px-3 font-medium text-right cursor-pointer hover:text-white transition select-none"
+                    className="py-2.5 px-3 font-medium text-right cursor-pointer hover:text-foreground transition select-none"
                     title="Sort by Message Count"
                   >
                     Count {traceSortBy === 'count' && (traceSortAsc ? '▲' : '▼')}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-900">
+              <tbody className="divide-y divide-separator">
                 {filteredTraceEntries.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="text-center py-16 text-slate-500 font-sans">
+                    <td colSpan={9} className="text-center py-16 text-muted/70 font-sans">
                       <div className="max-w-md mx-auto space-y-2">
-                        <p className="font-medium text-slate-400">No CAN frames match current filter.</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="font-medium text-muted">No CAN frames match current filter.</p>
+                        <p className="text-xs text-muted/70">
                           Adjust message rules, behavior detectors, or ID selections in the Filters sidebar.
                         </p>
                       </div>
@@ -1837,23 +1988,23 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           onClick={() => handleSelectFrame(frame)}
                           className={`cursor-pointer transition-colors ${
                             isSelected
-                              ? 'bg-blue-600/20'
+                              ? 'bg-accent/20'
                               : annotation.isContextFrame
-                              ? 'bg-slate-900/40 opacity-75 hover:opacity-100'
+                              ? 'bg-surface/40 opacity-75 hover:opacity-100'
                               : showBurstTint
-                              ? 'bg-indigo-500/15 hover:bg-indigo-500/20'
+                              ? 'bg-accent/15 hover:bg-accent/20'
                               : showRuleTint
-                              ? 'bg-amber-500/10 hover:bg-amber-500/15'
+                              ? 'bg-warning/10 hover:bg-warning/15'
                               : showCadenceTint
-                              ? 'bg-cyan-500/10 hover:bg-cyan-500/15'
-                              : 'hover:bg-slate-900/60'
+                              ? 'bg-accent/10 hover:bg-accent/15'
+                              : 'hover:bg-surface/60'
                           }`}
                         >
                           <td
                             className={`py-2 px-3 font-mono tabular-nums whitespace-nowrap ${
                               showCadenceTint
-                                ? 'text-cyan-300 bg-cyan-500/15 font-semibold'
-                                : 'text-slate-400'
+                                ? 'text-accent bg-accent/15 font-semibold'
+                                : 'text-muted'
                             }`}
                             title={
                               showCadenceTint && annotation.cadenceBaselineMs !== undefined
@@ -1865,28 +2016,28 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           >
                             <span>+{frame.timestamp.toFixed(3)}s</span>
                             {showCadenceTint && (
-                              <span className="ml-1.5 text-[10px] text-cyan-300 font-semibold">
+                              <span className="ml-1.5 text-[10px] text-accent font-semibold">
                                 {annotation.isCadenceRecovery ? 'Δt↺' : 'Δt'}
                               </span>
                             )}
                             {annotation.isContextFrame && (
-                              <span className="ml-1.5 text-[10px] text-slate-500 font-sans">ctx</span>
+                              <span className="ml-1.5 text-[10px] text-muted/70 font-sans">ctx</span>
                             )}
                           </td>
-                          <td className="py-2 px-3 align-top text-slate-300">can{frame.bus}</td>
+                          <td className="py-2 px-3 align-top text-foreground/85">can{frame.bus}</td>
                           <td className="py-2 px-3 align-top">
                             {frame.direction === 'TX' ? (
-                              <span className="flex items-center text-amber-400 font-bold"><ArrowUpRight className="w-3 h-3 mr-0.5" /> TX</span>
+                              <span className="flex items-center text-warning font-bold"><ArrowUpRight className="w-3 h-3 mr-0.5" /> TX</span>
                             ) : (
-                              <span className="flex items-center text-emerald-400 font-medium"><ArrowDownLeft className="w-3 h-3 mr-0.5" /> RX</span>
+                              <span className="flex items-center text-success font-medium"><ArrowDownLeft className="w-3 h-3 mr-0.5" /> RX</span>
                             )}
                           </td>
-                          <td className="py-2 px-3 align-top font-bold text-blue-400 font-mono tabular-nums">
+                          <td className="py-2 px-3 align-top font-bold text-accent font-mono tabular-nums">
                             <div className="flex items-center flex-wrap gap-1">
                               <span>{frame.id}</span>
                               {(frame.isFd || frame.data.length > 8) && (
                                 <span
-                                  className="text-[9px] px-1 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold leading-none"
+                                  className="text-[9px] px-1 py-0.5 rounded bg-accent/15 text-accent border border-accent/40 font-mono font-bold leading-none"
                                   title={`CAN FD frame (${frame.data.length} bytes, DLC ${frame.rawDlc ?? lengthToDlc(frame.data.length)})`}
                                 >
                                   FD
@@ -1894,7 +2045,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               )}
                               {frame.brs && (
                                 <span
-                                  className="text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/40 font-mono font-bold leading-none"
+                                  className="text-[9px] px-1 py-0.5 rounded bg-warning/15 text-warning border border-warning/40 font-mono font-bold leading-none"
                                   title="Bit Rate Switch (BRS)"
                                 >
                                   BRS
@@ -1902,20 +2053,20 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               )}
                               {frame.esi && (
                                 <span
-                                  className="text-[9px] px-1 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40 font-mono font-bold leading-none"
+                                  className="text-[9px] px-1 py-0.5 rounded bg-danger/15 text-danger border border-danger/40 font-mono font-bold leading-none"
                                   title="Error State Indicator (ESI)"
                                 >
                                   ESI
                                 </span>
                               )}
                               {frame.isNewId && (
-                                <span className="text-[10px] font-sans text-indigo-300 font-semibold">
+                                <span className="text-[10px] font-sans text-accent font-semibold">
                                   NEW
                                 </span>
                               )}
                               {showBurstTint && (
                                 <span
-                                  className="text-[10px] font-mono text-indigo-300 font-semibold"
+                                  className="text-[10px] font-mono text-accent font-semibold"
                                   title={`E-GMP repeat burst (${annotation.burstRunLength}× identical non-counter command frames)`}
                                 >
                                   {annotation.burstRunLength}×
@@ -1923,12 +2074,12 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               )}
                             </div>
                           </td>
-                          <td className="py-2 px-3 align-top text-slate-200 font-sans font-medium">{frame.name || 'Unknown'}</td>
+                          <td className="py-2 px-3 align-top text-foreground font-sans font-medium">{frame.name || 'Unknown'}</td>
                           <td
-                            className="py-2 px-3 align-top text-slate-400 tabular-nums whitespace-nowrap"
+                            className="py-2 px-3 align-top text-muted tabular-nums whitespace-nowrap"
                             title={frame.isFd || frame.data.length > 8 ? `${frame.data.length} bytes (CAN FD DLC ${frame.rawDlc ?? lengthToDlc(frame.data.length)})` : `${frame.dlc} bytes`}
                           >
-                            <span className={frame.isFd || frame.data.length > 8 ? 'text-cyan-300 font-semibold' : ''}>{frame.dlc}</span>
+                            <span className={frame.isFd || frame.data.length > 8 ? 'text-accent font-semibold' : ''}>{frame.dlc}</span>
                           </td>
 
                           {/* SavvyLens Byte D1-D64 Highlighting, Known-Noise Suppression & Right-Click Mute */}
@@ -1974,29 +2125,29 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                     }
                                     className={`px-1.5 py-0.5 rounded transition inline-flex flex-col items-center cursor-pointer relative group ${
                                       pulse
-                                        ? 'bg-amber-500/30 text-amber-200 font-bold border border-amber-500/80 shadow-xs ring-1 ring-amber-500/40'
+                                        ? 'bg-warning/30 text-warning font-bold border border-warning/80 shadow-xs ring-1 ring-warning/40'
                                         : isBurstCmdByte
-                                        ? 'bg-indigo-500/30 text-indigo-200 font-bold border border-indigo-400/70'
+                                        ? 'bg-accent/30 text-accent font-bold border border-accent/70'
                                         : isRuleMatchedByte
-                                        ? 'bg-amber-500/30 text-amber-200 font-bold border border-amber-400/70'
+                                        ? 'bg-warning/30 text-warning font-bold border border-warning/70'
                                         : isDeviating
-                                        ? 'bg-rose-500/25 text-rose-200 font-bold border border-rose-500/50'
+                                        ? 'bg-danger/25 text-danger font-bold border border-danger/50'
                                         : isChanged
-                                        ? 'bg-amber-500/25 text-amber-300 font-bold border border-amber-500/40 shadow-xs'
+                                        ? 'bg-warning/25 text-warning font-bold border border-warning/40 shadow-xs'
                                         : isSuppressed || isCounterMasked
-                                        ? 'text-slate-500 bg-slate-950/20 border border-slate-900/40 opacity-65'
-                                        : 'text-slate-300 bg-slate-950/40 border border-slate-800/40 hover:border-blue-500/50 hover:text-white'
+                                        ? 'text-muted/70 bg-background/20 border border-separator/40 opacity-65'
+                                        : 'text-foreground/85 bg-background/40 border border-border/40 hover:border-accent/50 hover:text-foreground'
                                     }`}
                                   >
                                     <div className="flex items-center space-x-1">
-                                      <span className="text-[8px] text-slate-500 font-sans leading-none pb-0.5 select-none">D{bIdx + 1}</span>
+                                      <span className="text-[8px] text-muted/70 font-sans leading-none pb-0.5 select-none">D{bIdx + 1}</span>
                                       {pulse && (
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping inline-block" />
+                                        <span className="w-1.5 h-1.5 rounded-full bg-warning animate-ping inline-block" />
                                       )}
                                     </div>
                                     <span className="leading-none text-[11px]">{hexStr}</span>
                                     {pulse && (
-                                      <span className="text-[8px] text-amber-300 font-bold leading-none mt-0.5">
+                                      <span className="text-[8px] text-warning font-bold leading-none mt-0.5">
                                         Δ{pulse.peakVal.toString(16).toUpperCase().padStart(2, '0')}
                                       </span>
                                     )}
@@ -2006,8 +2157,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             </div>
                           </td>
 
-                          <td className="py-2 px-3 align-top text-slate-400 font-sans max-w-[140px] truncate" title={frame.ascii}>{frame.ascii}</td>
-                          <td className="py-2 px-3 align-top text-right text-slate-400 tabular-nums">{frame.count}</td>
+                          <td className="py-2 px-3 align-top text-muted font-sans max-w-[140px] truncate" title={frame.ascii}>{frame.ascii}</td>
+                          <td className="py-2 px-3 align-top text-right text-muted tabular-nums">{frame.count}</td>
                         </tr>
                       );
                     })}
@@ -2026,225 +2177,261 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
       {/* SavvyLens Frame Inspector: Multi-Tab reverse engineering panel */}
       {isInspectorOpen && selectedFrame && (
-        <div className={`${isInspectorExpanded ? 'absolute inset-0 z-40 w-full h-full' : 'w-[480px] xl:w-[540px] shrink-0 border-l border-slate-800'} bg-slate-900 flex flex-col overflow-hidden select-none transition-all duration-150`}>
+        <div className={`${isInspectorExpanded ? 'absolute inset-0 z-40 w-full h-full' : 'w-[480px] xl:w-[540px] shrink-0 border-l border-border'} bg-surface flex flex-col overflow-hidden select-none transition-all duration-150`}>
           {/* Top Panel Header */}
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Eye className="w-4 h-4 text-blue-400" />
+          <div className="p-4 border-b border-border flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Eye className="size-4 text-accent" />
               <div>
-                <div className="flex items-center space-x-2">
-                  <h3 className="font-bold text-sm text-white">SavvyLens Inspector</h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-sm text-foreground">SavvyLens Inspector</h3>
                   {isInspectorExpanded && (
-                    <span className="px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-bold uppercase tracking-wider">
-                      Full Window
-                    </span>
+                    <Chip size="sm" variant="soft" color="accent">
+                      <Chip.Label className="font-bold uppercase tracking-wider">Full Window</Chip.Label>
+                    </Chip>
                   )}
                 </div>
-                <span className="text-[11px] font-mono text-blue-400">{selectedFrame.id} @ +{selectedFrame.timestamp.toFixed(3)}s</span>
+                <span className="text-[11px] font-mono text-accent">{selectedFrame.id} @ +{selectedFrame.timestamp.toFixed(3)}s</span>
               </div>
             </div>
-            <div className="flex items-center space-x-1.5">
-              <button
-                onClick={() => setIsInspectorExpanded(!isInspectorExpanded)}
+            <div className="flex items-center gap-1.5">
+              <span
                 title={isInspectorExpanded ? 'Restore to sidebar width (Exit full screen)' : 'Expand sidebar to full screen'}
-                className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center ${
-                  isInspectorExpanded 
-                    ? 'bg-blue-600/30 text-blue-300 border-blue-500/50 hover:bg-blue-600/40 hover:text-white shadow-xs' 
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white hover:bg-slate-700 hover:border-slate-600'
-                }`}
-                aria-label={isInspectorExpanded ? 'Restore to sidebar width' : 'Expand to full screen'}
+                className="inline-flex"
               >
-                {isInspectorExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
-              <button 
-                onClick={handleCloseInspector}
-                title="Close inspector sidebar (Esc)"
-                className="text-slate-300 hover:text-white text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 border border-slate-700 hover:border-slate-600 transition cursor-pointer flex items-center space-x-1 font-medium shadow-xs"
-                aria-label="Close inspector"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>Close</span>
-              </button>
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  aria-label={isInspectorExpanded ? 'Restore to sidebar width' : 'Expand to full screen'}
+                  onPress={() => setIsInspectorExpanded(!isInspectorExpanded)}
+                  className={`size-7 min-h-0 min-w-0 border ${
+                    isInspectorExpanded
+                      ? 'border-accent/50 bg-accent-soft text-accent hover:bg-accent/20'
+                      : 'border-border bg-surface-secondary text-foreground/85 hover:text-foreground'
+                  }`}
+                >
+                  {isInspectorExpanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+                </Button>
+              </span>
+              <span title="Close inspector sidebar (Esc)" className="inline-flex">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label="Close inspector"
+                  onPress={() => handleCloseInspector()}
+                  className="h-7 min-h-0 gap-1 px-2.5 text-xs font-medium"
+                >
+                  <X className="size-3.5" />
+                  <span>Close</span>
+                </Button>
+              </span>
             </div>
           </div>
 
           {/* Occurrence Stepper & Quick Nav for this CAN ID */}
           {messageStates && (
-            <div className="px-3.5 py-2 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center space-x-1.5">
-                <button
-                  onClick={() => {
-                    if (messageStates.currentIndex > 0) {
-                      handleSelectFrame(messageStates.allIdFrames[messageStates.currentIndex - 1]);
-                    }
-                  }}
-                  disabled={messageStates.currentIndex <= 0}
-                  title="Jump to previous occurrence (-1)"
-                  className="p-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
+            <div className="px-3.5 py-2 bg-background/90 border-b border-border flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <span title="Jump to previous occurrence (-1)" className="inline-flex">
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="secondary"
+                    aria-label="Jump to previous occurrence"
+                    isDisabled={messageStates.currentIndex <= 0}
+                    onPress={() => {
+                      if (messageStates.currentIndex > 0) {
+                        handleSelectFrame(messageStates.allIdFrames[messageStates.currentIndex - 1]);
+                      }
+                    }}
+                    className="size-7 min-h-0 min-w-0"
+                  >
+                    <ChevronLeft className="size-3.5" />
+                  </Button>
+                </span>
 
                 <div className="text-[11px] font-mono whitespace-nowrap">
-                  <span className="text-slate-400">State: </span>
-                  <span className="text-blue-400 font-bold">{messageStates.currentIndex + 1}</span>
-                  <span className="text-slate-500"> / {messageStates.totalOccurrences}</span>
+                  <span className="text-muted">State: </span>
+                  <span className="text-accent font-bold">{messageStates.currentIndex + 1}</span>
+                  <span className="text-muted/70"> / {messageStates.totalOccurrences}</span>
                 </div>
 
-                <button
-                  onClick={() => {
-                    if (messageStates.currentIndex < messageStates.totalOccurrences - 1) {
-                      handleSelectFrame(messageStates.allIdFrames[messageStates.currentIndex + 1]);
-                    }
-                  }}
-                  disabled={messageStates.currentIndex >= messageStates.totalOccurrences - 1}
-                  title="Jump to next occurrence (+1)"
-                  className="p-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
+                <span title="Jump to next occurrence (+1)" className="inline-flex">
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="secondary"
+                    aria-label="Jump to next occurrence"
+                    isDisabled={messageStates.currentIndex >= messageStates.totalOccurrences - 1}
+                    onPress={() => {
+                      if (messageStates.currentIndex < messageStates.totalOccurrences - 1) {
+                        handleSelectFrame(messageStates.allIdFrames[messageStates.currentIndex + 1]);
+                      }
+                    }}
+                    className="size-7 min-h-0 min-w-0"
+                  >
+                    <ChevronRight className="size-3.5" />
+                  </Button>
+                </span>
               </div>
 
               {/* Mini State Quick Jump Chips */}
-              <div className="flex items-center space-x-1 font-mono text-[9px] overflow-x-auto py-0.5">
+              <div className="flex items-center gap-1 font-mono text-[9px] overflow-x-auto py-0.5">
                 {messageStates.prevStates.map(s => (
-                  <button
-                    key={s.relativeOffset}
-                    onClick={() => handleSelectFrame(s.frame)}
-                    title={`Jump to state ${s.relativeOffset} (${s.deltaMs}ms)`}
-                    className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 cursor-pointer transition"
-                  >
-                    {s.relativeOffset}
-                  </button>
+                  <span key={s.relativeOffset} title={`Jump to state ${s.relativeOffset} (${s.deltaMs}ms)`} className="inline-flex">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => handleSelectFrame(s.frame)}
+                      className="h-5 min-h-0 rounded border border-border bg-surface px-1.5 font-mono text-[9px] text-muted hover:text-foreground"
+                    >
+                      {s.relativeOffset}
+                    </Button>
+                  </span>
                 ))}
-                <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white font-bold shadow-xs">
-                  0
-                </span>
+                <Chip size="sm" variant="primary" color="accent">
+                  <Chip.Label className="font-mono font-bold">0</Chip.Label>
+                </Chip>
                 {messageStates.nextStates.map(s => (
-                  <button
-                    key={s.relativeOffset}
-                    onClick={() => handleSelectFrame(s.frame)}
-                    title={`Jump to state +${s.relativeOffset} (+${s.deltaMs}ms)`}
-                    className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 cursor-pointer transition"
-                  >
-                    +{s.relativeOffset}
-                  </button>
+                  <span key={s.relativeOffset} title={`Jump to state +${s.relativeOffset} (+${s.deltaMs}ms)`} className="inline-flex">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => handleSelectFrame(s.frame)}
+                      className="h-5 min-h-0 rounded border border-border bg-surface px-1.5 font-mono text-[9px] text-muted hover:text-foreground"
+                    >
+                      +{s.relativeOffset}
+                    </Button>
+                  </span>
                 ))}
               </div>
             </div>
           )}
 
           {/* Navigation Tabs */}
-          <div className="flex border-b border-slate-800 bg-slate-950/60 p-1 text-xs gap-1">
-            <button
-              onClick={() => setInspectorTab('states')}
-              className={`flex-1 py-1.5 px-2 rounded-lg font-medium flex items-center justify-center space-x-1 transition cursor-pointer ${
-                inspectorTab === 'states' 
-                  ? 'bg-blue-600 text-white shadow-xs' 
-                  : 'text-slate-400 hover:text-slate-200'
+          <div className="flex border-b border-border bg-background/60 p-1 text-xs gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={() => setInspectorTab('states')}
+              className={`h-8 flex-1 gap-1 px-2 text-xs font-medium ${
+                inspectorTab === 'states'
+                  ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                  : 'text-muted hover:text-foreground'
               }`}
             >
-              <History className="w-3.5 h-3.5" />
+              <History className="size-3.5" />
               <span>±5 States</span>
               {messageStates && (
-                <span className="text-[10px] bg-blue-500/20 text-blue-200 px-1 py-0.2 rounded font-mono">
+                <span className={`rounded px-1 font-mono text-[10px] ${
+                  inspectorTab === 'states' ? 'bg-background/20 text-accent-foreground' : 'bg-accent-soft text-accent'
+                }`}>
                   {messageStates.prevStates.length}+{messageStates.nextStates.length}
                 </span>
               )}
-            </button>
+            </Button>
 
-            <button
-              onClick={() => setInspectorTab('matrix')}
-              className={`flex-1 py-1.5 px-2 rounded-lg font-medium flex items-center justify-center space-x-1 transition cursor-pointer ${
-                inspectorTab === 'matrix' 
-                  ? 'bg-blue-600 text-white shadow-xs' 
-                  : 'text-slate-400 hover:text-slate-200'
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={() => setInspectorTab('matrix')}
+              className={`h-8 flex-1 gap-1 px-2 text-xs font-medium ${
+                inspectorTab === 'matrix'
+                  ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                  : 'text-muted hover:text-foreground'
               }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="size-3.5" />
               <span>Bit Matrix</span>
-            </button>
+            </Button>
 
-            <button
-              onClick={() => setInspectorTab('signal_types')}
-              className={`flex-1 py-1.5 px-2 rounded-lg font-medium flex items-center justify-center space-x-1 transition cursor-pointer ${
-                inspectorTab === 'signal_types' 
-                  ? 'bg-blue-600 text-white shadow-xs' 
-                  : 'text-slate-400 hover:text-slate-200'
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={() => setInspectorTab('signal_types')}
+              className={`h-8 flex-1 gap-1 px-2 text-xs font-medium ${
+                inspectorTab === 'signal_types'
+                  ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                  : 'text-muted hover:text-foreground'
               }`}
             >
-              <BrainCircuit className="w-3.5 h-3.5" />
+              <BrainCircuit className="size-3.5" />
               <span>Signals</span>
-            </button>
+            </Button>
 
-            <button
-              onClick={() => setInspectorTab('correlations')}
-              className={`flex-1 py-1.5 px-2 rounded-lg font-medium flex items-center justify-center space-x-1 transition cursor-pointer ${
-                inspectorTab === 'correlations' 
-                  ? 'bg-blue-600 text-white shadow-xs' 
-                  : 'text-slate-400 hover:text-slate-200'
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={() => setInspectorTab('correlations')}
+              className={`h-8 flex-1 gap-1 px-2 text-xs font-medium ${
+                inspectorTab === 'correlations'
+                  ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                  : 'text-muted hover:text-foreground'
               }`}
             >
-              <GitMerge className="w-3.5 h-3.5" />
+              <GitMerge className="size-3.5" />
               <span>Correlated</span>
               {correlatedEvents.length > 0 && (
-                <span className="text-[10px] bg-blue-500/20 text-blue-300 px-1.5 py-0.2 rounded-full font-mono">
+                <span className={`rounded-full px-1.5 font-mono text-[10px] ${
+                  inspectorTab === 'correlations' ? 'bg-background/20 text-accent-foreground' : 'bg-accent-soft text-accent'
+                }`}>
                   {correlatedEvents.length}
                 </span>
               )}
-            </button>
+            </Button>
           </div>
 
           {/* Tab Body Container */}
           <div className="flex-1 p-4 overflow-y-auto space-y-4 text-xs">
             {/* Meta Card (Always visible at top of inspector) */}
-            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5">
+            <div className="bg-background p-3 rounded-lg border border-border space-y-1.5">
               <div className="flex justify-between items-center">
-                <span className="text-slate-400">CAN ID:</span>
-                <span className="font-mono font-bold text-blue-400 text-sm">{selectedFrame.id} (Dec: {selectedFrame.decimalId})</span>
+                <span className="text-muted">CAN ID:</span>
+                <span className="font-mono font-bold text-accent text-sm">{selectedFrame.id} (Dec: {selectedFrame.decimalId})</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-400">Message Name:</span>
-                <span className="font-medium text-slate-200">{selectedFrame.name || 'Unknown'}</span>
+                <span className="text-muted">Message Name:</span>
+                <span className="font-medium text-foreground">{selectedFrame.name || 'Unknown'}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-400">Timestamp:</span>
-                <span className="font-mono text-slate-300">+{selectedFrame.timestamp.toFixed(4)}s</span>
+                <span className="text-muted">Timestamp:</span>
+                <span className="font-mono text-foreground/85">+{selectedFrame.timestamp.toFixed(4)}s</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-400">Bus / Direction:</span>
-                <span className="font-mono text-slate-300">can{selectedFrame.bus} ({selectedFrame.direction || 'RX'})</span>
+                <span className="text-muted">Bus / Direction:</span>
+                <span className="font-mono text-foreground/85">can{selectedFrame.bus} ({selectedFrame.direction || 'RX'})</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-400">Frame Format:</span>
+                <span className="text-muted">Frame Format:</span>
                 <div className="flex items-center space-x-1.5 font-mono">
                   {selectedFrame.isFd || selectedFrame.data.length > 8 ? (
                     <>
-                      <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[10px] font-bold">
-                        CAN FD
-                      </span>
+                      <Chip size="sm" variant="soft" color="accent">
+                        <Chip.Label className="font-mono font-bold">CAN FD</Chip.Label>
+                      </Chip>
                       {selectedFrame.brs && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
-                          BRS
-                        </span>
+                        <Chip size="sm" variant="soft" color="warning">
+                          <Chip.Label className="font-mono font-bold">BRS</Chip.Label>
+                        </Chip>
                       )}
                       {selectedFrame.esi && (
-                        <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">
-                          ESI
-                        </span>
+                        <Chip size="sm" variant="soft" color="danger">
+                          <Chip.Label className="font-mono font-bold">ESI</Chip.Label>
+                        </Chip>
                       )}
                     </>
                   ) : (
-                    <span className="text-slate-300">Classic CAN</span>
+                    <span className="text-foreground/85">Classic CAN</span>
                   )}
                 </div>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-400">Payload Length:</span>
-                <span className="font-mono text-slate-300">
+                <span className="text-muted">Payload Length:</span>
+                <span className="font-mono text-foreground/85">
                   {selectedFrame.data.length} bytes
                   {(selectedFrame.isFd || selectedFrame.data.length > 8) && (
-                    <span className="text-cyan-400 ml-1">
+                    <span className="text-accent ml-1">
                       (DLC {selectedFrame.rawDlc ?? lengthToDlc(selectedFrame.data.length)})
                     </span>
                   )}
@@ -2253,84 +2440,101 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
             </div>
 
             {/* Quick Action Bar for Selected Frame */}
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2">
               {onQuickBookmark && (
-                <button
-                  onClick={onQuickBookmark}
-                  className="flex-1 py-1.5 px-2.5 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={onQuickBookmark}
+                  className="h-8 flex-1 gap-1.5 border border-accent/40 bg-accent-soft text-xs font-semibold text-accent hover:bg-accent-soft-hover"
                 >
-                  <BookmarkIcon className="w-3.5 h-3.5" />
+                  <BookmarkIcon className="size-3.5" />
                   <span>Bookmark [B]</span>
-                </button>
+                </Button>
               )}
               {onAddCanTrigger && (
-                <button
-                  onClick={() => {
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => {
                     setIsMappingTrigger(!isMappingTrigger);
                     if (!mapTriggerName) {
                       setMapTriggerName(`${selectedFrame.name || selectedFrame.id} Sync Trigger`);
                     }
                   }}
-                  className="flex-1 py-1.5 px-2.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                  className="h-8 flex-1 gap-1.5 border border-accent/40 bg-accent-soft text-xs font-semibold text-accent hover:bg-accent-soft-hover"
                 >
-                  <Zap className="w-3.5 h-3.5" />
+                  <Zap className="size-3.5" />
                   <span>{isMappingTrigger ? 'Close Map' : 'Map to Trigger'}</span>
-                </button>
+                </Button>
               )}
             </div>
 
             {/* Inline CAN Message Trigger Mapper */}
             {isMappingTrigger && onAddCanTrigger && (
-              <div className="bg-slate-950 p-3 rounded-xl border border-indigo-500/40 space-y-2.5 shadow-sm">
-                <div className="flex items-center justify-between text-indigo-300 font-bold text-xs pb-1 border-b border-slate-800">
+              <Card className="space-y-2.5 border border-accent/40 bg-background p-3">
+                <div className="flex items-center justify-between border-b border-border pb-1 text-xs font-bold text-accent">
                   <span>Map {selectedFrame.id} as Bookmark Trigger</span>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] font-normal text-muted">
                     D1–D{Math.min(64, Math.max(8, selectedFrame.data.length))}
                   </span>
                 </div>
 
-                <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">Trigger Name</label>
-                  <input
-                    type="text"
-                    value={mapTriggerName}
-                    onChange={e => setMapTriggerName(e.target.value)}
-                    placeholder="e.g. Steering Wheel Button"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+                <TextField name="trigger-name" fullWidth value={mapTriggerName} onChange={setMapTriggerName}>
+                  <Label className="text-[10px] text-muted">Trigger Name</Label>
+                  <Input placeholder="e.g. Steering Wheel Button" className="h-8 py-1 text-xs" />
+                </TextField>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">
+                  <Select
+                    aria-label="Target byte"
+                    className="w-full"
+                    value={String(mapByteChoice)}
+                    onChange={(key) => {
+                      if (key !== null) setMapByteChoice(Number(key));
+                    }}
+                  >
+                    <Label className="text-[10px] text-muted">
                       Target Byte (D1–D{Math.min(64, Math.max(8, selectedFrame.data.length))})
-                    </label>
-                    <select
-                      value={mapByteChoice}
-                      onChange={e => setMapByteChoice(Number(e.target.value))}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
-                    >
-                      {Array.from({ length: Math.min(64, Math.max(8, selectedFrame.data.length)) }, (_, i) => i + 1).map(n => {
-                        const bVal = selectedFrame.data[n - 1];
-                        const hexVal = bVal !== undefined ? ` (0x${bVal.toString(16).toUpperCase().padStart(2, '0')})` : '';
-                        return (
-                          <option key={n} value={n}>Byte D{n}{hexVal}</option>
-                        );
-                      })}
-                      <option value={0}>Any Byte (Any on {selectedFrame.id})</option>
-                    </select>
-                  </div>
+                    </Label>
+                    <Select.Trigger className="h-8 min-h-0 px-2 font-mono text-xs">
+                      <Select.Value />
+                      <Select.Indicator className="size-3.5" />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        {Array.from({ length: Math.min(64, Math.max(8, selectedFrame.data.length)) }, (_, i) => i + 1).map(n => {
+                          const bVal = selectedFrame.data[n - 1];
+                          const hexVal = bVal !== undefined ? ` (0x${bVal.toString(16).toUpperCase().padStart(2, '0')})` : '';
+                          return (
+                            <ListBox.Item key={n} id={String(n)} textValue={`Byte D${n}${hexVal}`}>
+                              Byte D{n}{hexVal}
+                              <ListBox.ItemIndicator />
+                            </ListBox.Item>
+                          );
+                        })}
+                        <ListBox.Item id="0" textValue={`Any Byte (Any on ${selectedFrame.id})`}>
+                          Any Byte (Any on {selectedFrame.id})
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
 
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">Current Byte Hex</label>
-                    <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-mono text-amber-300 font-bold">
+                    <span className="mb-1 block text-[10px] text-muted">Current Byte Hex</span>
+                    <div className="rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs font-bold text-warning">
                       0x{(selectedFrame.data[mapByteChoice === 0 ? 0 : mapByteChoice - 1] ?? 0).toString(16).toUpperCase().padStart(2, '0')}
                     </div>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => {
+                <Button
+                  fullWidth
+                  size="sm"
+                  variant="primary"
+                  className="font-semibold"
+                  onPress={() => {
                     const chosenByteVal = mapByteChoice === 0 
                       ? 0 
                       : (selectedFrame.data[mapByteChoice - 1] ?? 0);
@@ -2351,11 +2555,10 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                     });
                     setIsMappingTrigger(false);
                   }}
-                  className="w-full py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition cursor-pointer shadow-sm"
                 >
                   Save Trigger (Byte D{mapByteChoice === 0 ? 'Any' : mapByteChoice})
-                </button>
-              </div>
+                </Button>
+              </Card>
             )}
 
             {/* TAB 0: Previous 5 States & Next 5 States */}
@@ -2363,40 +2566,44 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
               <div className="space-y-4">
                 {/* Recording Status & Freeze Buffer Action */}
                 {isCapturing ? (
-                  <div className="bg-amber-950/30 border border-amber-500/30 rounded-xl p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2 text-amber-300 font-semibold text-xs">
-                        <Radio className="w-3.5 h-3.5 animate-pulse text-amber-400" />
-                        <span>Live Recording In Progress</span>
+                  <Alert status="warning">
+                    <Alert.Indicator />
+                    <Alert.Content>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Alert.Title>Live Recording In Progress</Alert.Title>
+                        {onToggleCapture && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onPress={onToggleCapture}
+                            className="h-7 min-h-0 gap-1 border border-warning/40 bg-warning text-xs font-semibold text-warning-foreground hover:bg-warning-hover"
+                          >
+                            <Pause className="size-3" />
+                            <span>Pause to Freeze</span>
+                          </Button>
+                        )}
                       </div>
-                      {onToggleCapture && (
-                        <button
-                          onClick={onToggleCapture}
-                          className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 cursor-pointer transition shadow-xs"
-                        >
-                          <Pause className="w-3 h-3" />
-                          <span>Pause to Freeze</span>
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Showing previous 5 states from live buffer. Next 5 states require paused playback or frames that arrive subsequent to this message.
-                    </p>
-                  </div>
+                      <Alert.Description>
+                        Showing previous 5 states from live buffer. Next 5 states require paused playback or frames that arrive subsequent to this message.
+                      </Alert.Description>
+                    </Alert.Content>
+                  </Alert>
                 ) : (
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
-                    <div className="flex items-center space-x-2 text-slate-300 font-semibold text-xs">
-                      <Pause className="w-3.5 h-3.5 text-slate-400" />
+                  <div className="bg-background border border-border rounded-lg p-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-foreground/85 font-semibold text-xs">
+                      <Pause className="size-3.5 text-muted" />
                       <span>Recording Paused (Frozen Buffer)</span>
                     </div>
                     {onToggleCapture && (
-                      <button
-                        onClick={onToggleCapture}
-                        className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 cursor-pointer transition shadow-xs"
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onPress={onToggleCapture}
+                        className="h-7 min-h-0 gap-1 text-xs font-semibold"
                       >
-                        <Play className="w-3 h-3" />
+                        <Play className="size-3" />
                         <span>Resume Live</span>
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
@@ -2404,38 +2611,42 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 {/* View Mode Toggle Header */}
                 <div className="flex items-center justify-between pt-1">
                   <div>
-                    <h4 className="text-xs font-bold text-slate-200 flex items-center space-x-1.5">
-                      <History className="w-3.5 h-3.5 text-blue-400" />
+                    <h4 className="text-xs font-bold text-foreground flex items-center space-x-1.5">
+                      <History className="w-3.5 h-3.5 text-accent" />
                       <span>State Transitions (±5 States)</span>
                     </h4>
-                    <span className="text-[10px] text-slate-400 font-mono">
+                    <span className="text-[10px] text-muted font-mono">
                       CAN ID {selectedFrame.id} • {messageStates.totalOccurrences} total instances
                     </span>
                   </div>
 
-                  <div className="flex items-center space-x-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px]">
-                    <button
-                      onClick={() => setStateViewMode('timeline')}
-                      className={`px-2 py-0.5 rounded font-medium flex items-center space-x-1 transition cursor-pointer ${
+                  <div className="flex items-center gap-1 bg-background p-0.5 rounded-lg border border-border text-[10px]">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => setStateViewMode('timeline')}
+                      className={`h-6 min-h-0 gap-1 px-2 text-[10px] font-medium ${
                         stateViewMode === 'timeline'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                          : 'text-muted hover:text-foreground'
                       }`}
                     >
-                      <Layers className="w-3 h-3" />
+                      <Layers className="size-3" />
                       <span>Cards</span>
-                    </button>
-                    <button
-                      onClick={() => setStateViewMode('table')}
-                      className={`px-2 py-0.5 rounded font-medium flex items-center space-x-1 transition cursor-pointer ${
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => setStateViewMode('table')}
+                      className={`h-6 min-h-0 gap-1 px-2 text-[10px] font-medium ${
                         stateViewMode === 'table'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                          : 'text-muted hover:text-foreground'
                       }`}
                     >
-                      <TableIcon className="w-3 h-3" />
+                      <TableIcon className="size-3" />
                       <span>Diff Table</span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
@@ -2444,46 +2655,48 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   <div className="space-y-3">
                     {/* SECTION 1: Previous 5 States */}
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs text-slate-400">
-                        <span className="font-semibold text-slate-300 flex items-center space-x-1.5">
+                      <div className="flex items-center justify-between text-xs text-muted">
+                        <span className="font-semibold text-foreground/85 flex items-center space-x-1.5">
                           <span>Previous States</span>
-                          <span className="text-[10px] text-slate-500 font-mono">
+                          <span className="text-[10px] text-muted/70 font-mono">
                             ({messageStates.prevStates.length} of 5 available)
                           </span>
                         </span>
-                        <span className="text-[10px] text-slate-400">Prior in Time</span>
+                        <span className="text-[10px] text-muted">Prior in Time</span>
                       </div>
 
                       {messageStates.prevStates.length === 0 ? (
-                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-slate-500 text-center text-[11px]">
+                        <div className="p-3 bg-background rounded-lg border border-border text-muted/70 text-center text-[11px]">
                           Initial state: No previous occurrences of {selectedFrame.id} in this session.
                         </div>
                       ) : (
                         messageStates.prevStates.map((stateItem) => (
                           <div
                             key={stateItem.relativeOffset}
-                            className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 hover:border-slate-700 transition space-y-1.5"
+                            className="bg-background p-2.5 rounded-lg border border-border hover:border-border-secondary transition space-y-1.5"
                           >
                             <div className="flex items-center justify-between">
                               <div className="flex items-center space-x-2">
-                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-800">
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-surface text-foreground/85 border border-border">
                                   State {stateItem.relativeOffset}
                                 </span>
-                                <span className="font-mono text-slate-400 text-[11px]">
+                                <span className="font-mono text-muted text-[11px]">
                                   +{stateItem.frame.timestamp.toFixed(4)}s
                                 </span>
                               </div>
                               <div className="flex items-center space-x-2">
-                                <span className="font-mono text-amber-400 font-semibold text-[10px]">
+                                <span className="font-mono text-warning font-semibold text-[10px]">
                                   {stateItem.deltaMs} ms
                                 </span>
-                                <button
-                                  onClick={() => handleSelectFrame(stateItem.frame)}
-                                  className="text-[10px] text-blue-400 hover:text-blue-300 font-semibold hover:underline flex items-center space-x-0.5 cursor-pointer"
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onPress={() => handleSelectFrame(stateItem.frame)}
+                                  className="h-5 min-h-0 gap-0.5 px-1 text-[10px] font-semibold text-accent hover:text-accent"
                                 >
                                   <span>Inspect</span>
-                                  <ArrowRight className="w-2.5 h-2.5" />
-                                </button>
+                                  <ArrowRight className="size-2.5" />
+                                </Button>
                               </div>
                             </div>
 
@@ -2498,11 +2711,11 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                     title={`Byte D${bIdx + 1}: 0x${hexStr}${differs ? ` (Differs from selected: 0x${(selectedFrame.data[bIdx] ?? 0).toString(16).toUpperCase().padStart(2, '0')})` : ''}`}
                                     className={`flex-1 py-1 rounded text-center text-[11px] font-medium border ${
                                       differs
-                                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 font-bold'
-                                        : 'bg-slate-900 text-slate-400 border-slate-800'
+                                        ? 'bg-warning/20 text-warning border-warning/40 font-bold'
+                                        : 'bg-surface text-muted border-border'
                                     }`}
                                   >
-                                    <span className="block text-[7px] text-slate-500 leading-none pb-0.5">D{bIdx + 1}</span>
+                                    <span className="block text-[7px] text-muted/70 leading-none pb-0.5">D{bIdx + 1}</span>
                                     <span className="leading-none">{hexStr}</span>
                                   </div>
                                 );
@@ -2514,17 +2727,17 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                     </div>
 
                     {/* SECTION 2: Current Selected State (Anchor) */}
-                    <div className="bg-blue-950/30 border-2 border-blue-500 rounded-xl p-3 space-y-2 shadow-sm">
+                    <div className="bg-accent-soft border-2 border-accent rounded-lg p-3 space-y-2 shadow-sm">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-2">
-                          <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white font-bold text-[10px] shadow-xs">
-                            Selected State [0] (Active Anchor)
-                          </span>
-                          <span className="font-mono font-bold text-white text-xs">
+                          <Chip size="sm" variant="primary" color="accent">
+                            <Chip.Label className="font-bold">Selected State [0] (Active Anchor)</Chip.Label>
+                          </Chip>
+                          <span className="font-mono font-bold text-foreground text-xs">
                             +{selectedFrame.timestamp.toFixed(4)}s
                           </span>
                         </div>
-                        <span className="text-[10px] font-mono text-blue-300">
+                        <span className="text-[10px] font-mono text-accent">
                           Ref Delta: 0.0 ms
                         </span>
                       </div>
@@ -2535,15 +2748,15 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           return (
                             <div
                               key={bIdx}
-                              className="flex-1 py-1 rounded text-center text-[11px] font-bold bg-blue-900/50 text-blue-200 border border-blue-400/50"
+                              className="flex-1 py-1 rounded text-center text-[11px] font-bold bg-accent/25 text-accent border border-accent/50"
                             >
-                              <span className="block text-[7px] text-blue-300/80 leading-none pb-0.5">D{bIdx + 1}</span>
+                              <span className="block text-[7px] text-accent/80 leading-none pb-0.5">D{bIdx + 1}</span>
                               <span className="leading-none">{hexStr}</span>
                             </div>
                           );
                         })}
                       </div>
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono pt-1 border-t border-blue-900/40">
+                      <div className="flex items-center justify-between text-[10px] text-muted font-mono pt-1 border-t border-accent/40">
                         <span>ASCII: &quot;{selectedFrame.ascii}&quot;</span>
                         <span>Occurrence: #{messageStates.currentIndex + 1} of {messageStates.totalOccurrences}</span>
                       </div>
@@ -2551,42 +2764,44 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
                     {/* SECTION 3: Next 5 States */}
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs text-slate-400">
-                        <span className="font-semibold text-slate-300 flex items-center space-x-1.5">
+                      <div className="flex items-center justify-between text-xs text-muted">
+                        <span className="font-semibold text-foreground/85 flex items-center space-x-1.5">
                           <span>Next States</span>
-                          <span className="text-[10px] text-slate-500 font-mono">
+                          <span className="text-[10px] text-muted/70 font-mono">
                             ({messageStates.nextStates.length} of 5 available)
                           </span>
                         </span>
-                        <span className="text-[10px] text-slate-400">Subsequent in Time</span>
+                        <span className="text-[10px] text-muted">Subsequent in Time</span>
                       </div>
 
                       {messageStates.nextStates.length > 0 && (
                         messageStates.nextStates.map((stateItem) => (
                           <div
                             key={stateItem.relativeOffset}
-                            className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 hover:border-slate-700 transition space-y-1.5"
+                            className="bg-background p-2.5 rounded-lg border border-border hover:border-border-secondary transition space-y-1.5"
                           >
                             <div className="flex items-center justify-between">
                               <div className="flex items-center space-x-2">
-                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/40 text-emerald-300 border border-emerald-500/30">
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-success-soft text-success border border-success/30">
                                   State +{stateItem.relativeOffset}
                                 </span>
-                                <span className="font-mono text-slate-400 text-[11px]">
+                                <span className="font-mono text-muted text-[11px]">
                                   +{stateItem.frame.timestamp.toFixed(4)}s
                                 </span>
                               </div>
                               <div className="flex items-center space-x-2">
-                                <span className="font-mono text-emerald-400 font-semibold text-[10px]">
+                                <span className="font-mono text-success font-semibold text-[10px]">
                                   +{stateItem.deltaMs} ms
                                 </span>
-                                <button
-                                  onClick={() => handleSelectFrame(stateItem.frame)}
-                                  className="text-[10px] text-blue-400 hover:text-blue-300 font-semibold hover:underline flex items-center space-x-0.5 cursor-pointer"
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onPress={() => handleSelectFrame(stateItem.frame)}
+                                  className="h-5 min-h-0 gap-0.5 px-1 text-[10px] font-semibold text-accent hover:text-accent"
                                 >
                                   <span>Inspect</span>
-                                  <ArrowRight className="w-2.5 h-2.5" />
-                                </button>
+                                  <ArrowRight className="size-2.5" />
+                                </Button>
                               </div>
                             </div>
 
@@ -2601,11 +2816,11 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                     title={`Byte D${bIdx + 1}: 0x${hexStr}${differs ? ` (Differs from selected: 0x${(selectedFrame.data[bIdx] ?? 0).toString(16).toUpperCase().padStart(2, '0')})` : ''}`}
                                     className={`flex-1 py-1 rounded text-center text-[11px] font-medium border ${
                                       differs
-                                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 font-bold'
-                                        : 'bg-slate-900 text-slate-400 border-slate-800'
+                                        ? 'bg-warning/20 text-warning border-warning/40 font-bold'
+                                        : 'bg-surface text-muted border-border'
                                     }`}
                                   >
-                                    <span className="block text-[7px] text-slate-500 leading-none pb-0.5">D{bIdx + 1}</span>
+                                    <span className="block text-[7px] text-muted/70 leading-none pb-0.5">D{bIdx + 1}</span>
                                     <span className="leading-none">{hexStr}</span>
                                   </div>
                                 );
@@ -2616,17 +2831,17 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                       )}
 
                       {messageStates.nextStates.length < 5 && (
-                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800/80 text-slate-400 text-[11px] space-y-1">
+                        <div className="p-3 bg-background rounded-lg border border-border/80 text-muted text-[11px] space-y-1">
                           {isCapturing ? (
                             <div className="flex items-start space-x-2">
-                              <Radio className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 animate-pulse" />
+                              <Radio className="w-4 h-4 text-warning shrink-0 mt-0.5 animate-pulse" />
                               <div>
-                                <span className="font-semibold text-slate-200">Recording at live head:</span>{' '}
+                                <span className="font-semibold text-foreground">Recording at live head:</span>{' '}
                                 Subsequent states (+{messageStates.nextStates.length + 1} to +5) will append as new {selectedFrame.id} frames arrive. Pause recording to freeze and inspect historical logs.
                               </div>
                             </div>
                           ) : (
-                            <div className="text-slate-500 text-center">
+                            <div className="text-muted/70 text-center">
                               End of session reached: No further occurrences of {selectedFrame.id} recorded in this session.
                             </div>
                           )}
@@ -2642,10 +2857,10 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   const maxStateBytes = Math.min(64, Math.max(8, ...allStates.map(s => s.frame.data.length)));
                   const colIndices = Array.from({ length: maxStateBytes }, (_, idx) => idx);
                   return (
-                    <div className="bg-slate-950 rounded-xl border border-slate-800 overflow-x-auto">
+                    <div className="bg-background rounded-lg border border-border overflow-x-auto">
                       <table className="w-full text-left font-mono text-[10px]">
                         <thead>
-                          <tr className="border-b border-slate-800 text-slate-400 bg-slate-900/60">
+                          <tr className="border-b border-border text-muted bg-surface/60">
                             <th className="py-2 px-2">State</th>
                             <th className="py-2 px-2">Delta</th>
                             {colIndices.map(bIdx => (
@@ -2655,7 +2870,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                             <th className="py-2 px-1 text-right">Jump</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/60">
+                        <tbody className="divide-y divide-separator/60">
                           {allStates.map((item) => {
                             const isCurrent = item.relativeOffset === 0;
                             return (
@@ -2663,20 +2878,20 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                 key={item.relativeOffset}
                                 className={`transition ${
                                   isCurrent
-                                    ? 'bg-blue-950/40 text-white font-bold'
-                                    : 'hover:bg-slate-900/80 text-slate-300'
+                                    ? 'bg-accent-soft text-foreground font-bold'
+                                    : 'hover:bg-surface/80 text-foreground/85'
                                 }`}
                               >
                                 <td className="py-1.5 px-2 font-bold whitespace-nowrap">
                                   {isCurrent ? (
-                                    <span className="text-blue-400 font-extrabold">[0] Current</span>
+                                    <span className="text-accent font-extrabold">[0] Current</span>
                                   ) : item.relativeOffset > 0 ? (
-                                    <span className="text-emerald-400">+{item.relativeOffset}</span>
+                                    <span className="text-success">+{item.relativeOffset}</span>
                                   ) : (
-                                    <span className="text-slate-400">{item.relativeOffset}</span>
+                                    <span className="text-muted">{item.relativeOffset}</span>
                                   )}
                                 </td>
-                                <td className="py-1.5 px-2 whitespace-nowrap text-slate-400">
+                                <td className="py-1.5 px-2 whitespace-nowrap text-muted">
                                   {item.relativeOffset === 0 ? '0.0 ms' : `${item.deltaMs > 0 ? '+' : ''}${item.deltaMs} ms`}
                                 </td>
                                 {colIndices.map((bIdx) => {
@@ -2687,31 +2902,33 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                       key={bIdx}
                                       className={`py-1.5 px-1 text-center font-mono ${
                                         b === undefined
-                                          ? 'text-slate-600'
+                                          ? 'text-muted/45'
                                           : differs
-                                          ? 'bg-amber-500/20 text-amber-300 font-bold'
+                                          ? 'bg-warning/20 text-warning font-bold'
                                           : isCurrent
-                                          ? 'text-blue-200'
-                                          : 'text-slate-300'
+                                          ? 'text-accent'
+                                          : 'text-foreground/85'
                                       }`}
                                     >
                                       {b !== undefined ? b.toString(16).toUpperCase().padStart(2, '0') : '—'}
                                     </td>
                                   );
                                 })}
-                                <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap max-w-[140px] truncate" title={item.frame.ascii}>
+                                <td className="py-1.5 px-2 text-muted whitespace-nowrap max-w-[140px] truncate" title={item.frame.ascii}>
                                   {item.frame.ascii}
                                 </td>
                                 <td className="py-1.5 px-1 text-right">
                                   {isCurrent ? (
-                                    <span className="text-[9px] text-blue-400 font-semibold">Active</span>
+                                    <span className="text-[9px] text-accent font-semibold">Active</span>
                                   ) : (
-                                    <button
-                                      onClick={() => handleSelectFrame(item.frame)}
-                                      className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 border border-slate-800 text-[9px] cursor-pointer"
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onPress={() => handleSelectFrame(item.frame)}
+                                      className="h-5 min-h-0 border border-border bg-surface px-1.5 text-[9px] text-accent hover:text-accent"
                                     >
                                       Jump
-                                    </button>
+                                    </Button>
                                   )}
                                 </td>
                               </tr>
@@ -2729,12 +2946,12 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
             {inspectorTab === 'matrix' && (
               <>
                 <div>
-                  <div className="text-slate-300 font-semibold mb-2 flex items-center justify-between">
+                  <div className="text-foreground/85 font-semibold mb-2 flex items-center justify-between">
                     <span className="flex items-center space-x-1.5">
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-accent" />
                       <span>SavvyLens {selectedFrame.data.length}×8 Bit Matrix ({selectedFrame.data.length * 8} bits)</span>
                     </span>
-                    <span className="text-[10px] text-amber-400 font-medium">Highlighting Toggled Bits</span>
+                    <span className="text-[10px] text-warning font-medium">Highlighting Toggled Bits</span>
                   </div>
 
                   <div className="space-y-2 font-mono text-[11px]">
@@ -2748,13 +2965,13 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           key={bIdx} 
                           className={`p-2 rounded-lg border transition ${
                             isByteChanged 
-                              ? 'bg-amber-950/20 border-amber-500/40' 
-                              : 'bg-slate-950 border-slate-800'
+                              ? 'bg-warning-soft border-warning/40' 
+                              : 'bg-background border-border'
                           }`}
                         >
-                          <div className="flex items-center justify-between text-slate-400 mb-1.5 text-[10px]">
+                          <div className="flex items-center justify-between text-muted mb-1.5 text-[10px]">
                             <span>Byte D{bIdx + 1} (0x{byte.toString(16).toUpperCase().padStart(2, '0')})</span>
-                            {isByteChanged && <span className="text-amber-400 font-semibold">Toggled Bits Detected</span>}
+                            {isByteChanged && <span className="text-warning font-semibold">Toggled Bits Detected</span>}
                           </div>
 
                           <div className="grid grid-cols-8 gap-1 text-center font-bold">
@@ -2767,10 +2984,10 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                   title={`Bit ${bitIndex}: ${bitChar}${bitChanged ? ' (Changed)' : ''}`}
                                   className={`py-1 rounded text-center transition ${
                                     bitChanged
-                                      ? 'bg-amber-500 text-slate-950 font-extrabold ring-1 ring-amber-400'
+                                      ? 'bg-warning text-warning-foreground font-extrabold ring-1 ring-warning'
                                       : bitChar === '1'
-                                      ? 'bg-blue-600/30 text-blue-300 border border-blue-500/40'
-                                      : 'bg-slate-900 text-slate-500 border border-slate-800'
+                                      ? 'bg-accent/30 text-accent border border-accent/40'
+                                      : 'bg-surface text-muted/70 border border-border'
                                   }`}
                                 >
                                   {bitChar}
@@ -2787,16 +3004,18 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 {/* DBC Decoded Signals (Real 512-bit Intel & Motorola Extractor) */}
                 {matchedDbcMsg ? (
                   <div>
-                    <div className="text-slate-300 font-semibold mb-2 flex items-center justify-between">
+                    <div className="text-foreground/85 font-semibold mb-2 flex items-center justify-between">
                       <span className="flex items-center space-x-1.5">
                         <span>DBC Decoded Signals</span>
                         {matchedDbcMsg.isFd && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-mono">
-                            CAN FD
-                          </span>
+                          <Chip size="sm" variant="soft" color="accent">
+                            <Chip.Label className="font-mono">CAN FD</Chip.Label>
+                          </Chip>
                         )}
                       </span>
-                      <span className="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/20">Matched</span>
+                      <Chip size="sm" variant="soft" color="success">
+                        <Chip.Label>Matched</Chip.Label>
+                      </Chip>
                     </div>
                     <div className="space-y-2">
                       {matchedDbcMsg.signals.map((sig, sIdx) => {
@@ -2807,19 +3026,19 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           : `D${span.startByte}–D${span.endByte}`;
                         const decimals = Number.isInteger(sig.factor) && Number.isInteger(sig.offset) ? 0 : 2;
                         return (
-                          <div key={sIdx} className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
-                            <div className="flex justify-between items-center font-medium text-slate-200">
+                          <div key={sIdx} className="bg-background p-2.5 rounded-lg border border-border">
+                            <div className="flex justify-between items-center font-medium text-foreground">
                               <span className="flex items-center space-x-1.5">
                                 <span>{sig.name}</span>
-                                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800">
+                                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface text-muted border border-border">
                                   {byteLabel}
                                 </span>
                               </span>
-                              <span className="text-blue-400 font-mono font-bold">
+                              <span className="text-accent font-mono font-bold">
                                 {decoded.physical.toFixed(decimals)} {sig.unit}
                               </span>
                             </div>
-                            <div className="text-[10px] text-slate-400 mt-1 flex justify-between font-mono">
+                            <div className="text-[10px] text-muted mt-1 flex justify-between font-mono">
                               <span>
                                 Bit {sig.startBit}|{sig.length} ({sig.isBigEndian ? 'Motorola' : 'Intel'}{sig.isSigned ? ', Signed' : ''})
                               </span>
@@ -2831,7 +3050,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3 bg-slate-950 rounded-lg border border-slate-800 text-slate-400 text-center">
+                  <div className="p-3 bg-background rounded-lg border border-border text-muted text-center">
                     No DBC signal definition found for CAN ID {selectedFrame.id}.
                   </div>
                 )}
@@ -2841,29 +3060,29 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
             {/* TAB 2: SavvyLens Signal Type Heuristic Analysis */}
             {inspectorTab === 'signal_types' && signalAnalysis && (
               <div className="space-y-4">
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+                <div className="bg-background p-3 rounded-lg border border-border space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-200 flex items-center space-x-1.5">
-                      <BrainCircuit className="w-4 h-4 text-blue-400" />
+                    <span className="font-semibold text-foreground flex items-center space-x-1.5">
+                      <BrainCircuit className="w-4 h-4 text-accent" />
                       <span>Inferred Signal Archetypes</span>
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
+                    <span className="text-[10px] text-muted font-mono">
                       {signalAnalysis.sampleCount} frames analyzed
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-muted">
                     SavvyLens evaluates transition monotonicity, bit distributions, and entropy to infer ECU signal types without DBC files.
                   </p>
                   <div className="flex items-center space-x-2 pt-1">
                     {signalAnalysis.hasAliveCounter && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                        ✓ Alive Counter Found
-                      </span>
+                      <Chip size="sm" variant="soft" color="success">
+                        <Chip.Label className="font-semibold">✓ Alive Counter Found</Chip.Label>
+                      </Chip>
                     )}
                     {signalAnalysis.hasChecksum && (
-                      <span className="px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/30 text-[10px] font-semibold">
-                        ✓ CRC/Checksum Found
-                      </span>
+                      <Chip size="sm" variant="soft" color="accent">
+                        <Chip.Label className="font-semibold">✓ CRC/Checksum Found</Chip.Label>
+                      </Chip>
                     )}
                   </div>
                 </div>
@@ -2875,14 +3094,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                     return (
                       <div 
                         key={byteAnalysis.byteIndex}
-                        className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2"
+                        className="bg-background p-3 rounded-lg border border-border space-y-2"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-2">
-                            <span className="font-mono font-bold text-white text-xs bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                            <span className="font-mono font-bold text-foreground text-xs bg-surface px-2 py-0.5 rounded border border-border">
                               Byte D{byteAnalysis.byteIndex + 1}
                             </span>
-                            <span className="font-mono text-slate-400 text-xs">
+                            <span className="font-mono text-muted text-xs">
                               0x{currentByteVal.toString(16).toUpperCase().padStart(2, '0')}
                             </span>
                           </div>
@@ -2891,12 +3110,12 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           </span>
                         </div>
 
-                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                        <p className="text-[11px] text-foreground/85 leading-relaxed">
                           {byteAnalysis.explanation}
                         </p>
 
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-900 font-mono">
-                          <span>Confidence: <strong className="text-emerald-400">{byteAnalysis.confidence}%</strong></span>
+                        <div className="flex items-center justify-between text-[10px] text-muted pt-1 border-t border-separator font-mono">
+                          <span>Confidence: <strong className="text-success">{byteAnalysis.confidence}%</strong></span>
                           <span>Range: 0x{byteAnalysis.min.toString(16).toUpperCase()}–0x{byteAnalysis.max.toString(16).toUpperCase()}</span>
                           <span>Unique: {byteAnalysis.uniqueValuesCount}</span>
                         </div>
@@ -2910,68 +3129,66 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
             {/* TAB 3: Surrounding Correlated Messages Analysis */}
             {inspectorTab === 'correlations' && (
               <div className="space-y-4">
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+                <div className="bg-background p-3 rounded-lg border border-border space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-200 flex items-center space-x-1.5">
-                      <GitMerge className="w-4 h-4 text-blue-400" />
+                    <span className="font-semibold text-foreground flex items-center space-x-1.5">
+                      <GitMerge className="w-4 h-4 text-accent" />
                       <span>Surrounding Correlated Messages</span>
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
+                    <span className="text-[10px] text-muted font-mono">
                       @ +{selectedFrame.timestamp.toFixed(3)}s
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-muted">
                     Much like SavvyLens Bookmarks, this scans traffic in a temporal window around this frame to uncover synchronous causes and effects.
                   </p>
 
                   {/* Window Size Selector */}
                   <div className="flex items-center space-x-1 pt-1 overflow-x-auto pb-0.5">
-                    <span className="text-[10px] text-slate-400 mr-1 whitespace-nowrap">Window:</span>
+                    <span className="text-[10px] text-muted mr-1 whitespace-nowrap">Window:</span>
                     {[100, 250, 500, 1000, 2500, 5000].map(ms => (
-                      <button
+                      <Button
                         key={ms}
-                        onClick={() => setCorrelationWindowMs(ms)}
-                        className={`flex-1 min-w-[50px] py-1 rounded text-[10px] font-mono font-medium border transition cursor-pointer ${
+                        size="sm"
+                        variant="ghost"
+                        onPress={() => setCorrelationWindowMs(ms)}
+                        className={`h-6 min-h-0 min-w-[50px] flex-1 basis-0 rounded border px-1.5 font-mono text-[10px] font-medium ${
                           correlationWindowMs === ms
-                            ? 'bg-blue-600 text-white border-blue-500 shadow-xs'
-                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                            ? 'border-accent bg-accent text-accent-foreground hover:bg-accent-hover'
+                            : 'border-border bg-surface text-muted hover:text-foreground'
                         }`}
                       >
                         ±{ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
 
                 {/* List of Correlated Messages */}
                 {correlatedEvents.length === 0 ? (
-                  <div className="text-center py-8 px-4 text-slate-400 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
-                    <div className="w-8 h-8 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-500">
+                  <div className="text-center py-8 px-4 text-muted bg-background/80 rounded-lg border border-border space-y-3">
+                    <div className="w-8 h-8 rounded-full bg-surface border border-border flex items-center justify-center mx-auto text-muted/70">
                       <GitMerge className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-xs font-medium text-slate-300">No correlated messages found in ±{correlationWindowMs}ms window</p>
-                      <p className="text-[11px] text-slate-500 mt-1">Try widening the temporal correlation window to scan broader traffic.</p>
+                      <p className="text-xs font-medium text-foreground/85">No correlated messages found in ±{correlationWindowMs}ms window</p>
+                      <p className="text-[11px] text-muted/70 mt-1">Try widening the temporal correlation window to scan broader traffic.</p>
                     </div>
-                    <div className="flex items-center justify-center space-x-2 pt-1">
-                      <button
-                        onClick={() => setCorrelationWindowMs(1000)}
-                        className="px-2.5 py-1 text-[11px] rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition cursor-pointer"
-                      >
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      <Button size="sm" variant="secondary" onPress={() => setCorrelationWindowMs(1000)} className="h-7 min-h-0 text-[11px]">
                         ±1000ms
-                      </button>
-                      <button
-                        onClick={() => setCorrelationWindowMs(2500)}
-                        className="px-2.5 py-1 text-[11px] rounded bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition cursor-pointer"
-                      >
+                      </Button>
+                      <Button size="sm" variant="secondary" onPress={() => setCorrelationWindowMs(2500)} className="h-7 min-h-0 text-[11px]">
                         ±2.5s
-                      </button>
-                      <button
-                        onClick={() => setCorrelationWindowMs(5000)}
-                        className="px-2.5 py-1 text-[11px] rounded bg-blue-600/30 hover:bg-blue-600/40 text-blue-200 border border-blue-500/40 transition cursor-pointer"
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onPress={() => setCorrelationWindowMs(5000)}
+                        className="h-7 min-h-0 border border-accent/40 bg-accent-soft text-[11px] text-accent hover:bg-accent-soft-hover"
                       >
                         ±5.0s
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
@@ -2979,67 +3196,69 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                     {correlatedEvents.map(event => (
                       <div 
                         key={event.id}
-                        className="bg-slate-950 p-3 rounded-xl border border-slate-800 hover:border-slate-700 transition space-y-2 shadow-xs"
+                        className="bg-background p-3 rounded-lg border border-border hover:border-border-secondary transition space-y-2 shadow-xs"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-2">
-                            <span className="font-mono font-bold text-blue-400 text-xs">
+                            <span className="font-mono font-bold text-accent text-xs">
                               {event.id}
                             </span>
-                            <span className="text-slate-300 text-xs font-medium">
+                            <span className="text-foreground/85 text-xs font-medium">
                               {event.name || 'Unknown'}
                             </span>
                           </div>
 
-                          <div className="flex items-center space-x-1.5">
-                            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold ${
-                              event.timeOffsetMs >= 0 
-                                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30' 
-                                : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                            }`}>
-                              {event.timeOffsetMs >= 0 ? `+${event.timeOffsetMs}ms` : `${event.timeOffsetMs}ms`}
-                            </span>
+                          <div className="flex items-center gap-1.5">
+                            <Chip size="sm" variant="soft" color={event.timeOffsetMs >= 0 ? 'warning' : 'accent'}>
+                              <Chip.Label className="font-mono font-semibold">
+                                {event.timeOffsetMs >= 0 ? `+${event.timeOffsetMs}ms` : `${event.timeOffsetMs}ms`}
+                              </Chip.Label>
+                            </Chip>
 
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${
-                              event.correlationStrength === 'High'
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                : event.correlationStrength === 'Medium'
-                                ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
-                                : 'bg-slate-800 text-slate-400 border-slate-700'
-                            }`}>
-                              {event.correlationStrength}
-                            </span>
+                            <Chip
+                              size="sm"
+                              variant="soft"
+                              color={event.correlationStrength === 'High' ? 'success' : event.correlationStrength === 'Medium' ? 'accent' : 'default'}
+                            >
+                              <Chip.Label className="font-semibold">{event.correlationStrength}</Chip.Label>
+                            </Chip>
                           </div>
                         </div>
 
-                        <p className="text-[11px] text-slate-300">
+                        <p className="text-[11px] text-foreground/85">
                           {event.reason}
                         </p>
 
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-900">
-                          <span className="text-[10px] text-slate-400 font-mono">
+                        <div className="flex items-center justify-between pt-1 border-t border-separator">
+                          <span className="text-[10px] text-muted font-mono">
                             Payload: {event.sampleData.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}
                           </span>
 
-                          <div className="flex items-center space-x-1.5">
-                            <button
-                              onClick={() => {
-                                const match = frames.find(f => f.id.toLowerCase() === event.id.toLowerCase());
-                                if (match) handleSelectFrame(match);
-                              }}
-                              className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-blue-300 hover:text-white rounded text-[10px] font-medium transition cursor-pointer border border-slate-800"
-                              title="Inspect this correlated frame"
-                            >
-                              Inspect Frame
-                            </button>
-                            <button
-                              onClick={() => setSearchTerm(event.id)}
-                              className="px-2 py-1 bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white rounded text-[10px] font-medium transition flex items-center space-x-1 cursor-pointer"
-                              title="Filter Live Sniffer to this correlated CAN ID"
-                            >
-                              <Filter className="w-3 h-3" />
-                              <span>Filter ID</span>
-                            </button>
+                          <div className="flex items-center gap-1.5">
+                            <span title="Inspect this correlated frame" className="inline-flex">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onPress={() => {
+                                  const match = frames.find(f => f.id.toLowerCase() === event.id.toLowerCase());
+                                  if (match) handleSelectFrame(match);
+                                }}
+                                className="h-6 min-h-0 px-2 text-[10px] font-medium"
+                              >
+                                Inspect Frame
+                              </Button>
+                            </span>
+                            <span title="Filter Live Sniffer to this correlated CAN ID" className="inline-flex">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onPress={() => setSearchTerm(event.id)}
+                                className="h-6 min-h-0 gap-1 px-2 text-[10px] font-medium"
+                              >
+                                <Filter className="size-3" />
+                                <span>Filter ID</span>
+                              </Button>
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -3049,28 +3268,34 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
                 {/* Bookmark Action */}
                 {onBookmarkFromFrame && (
-                  <button
-                    onClick={() => onBookmarkFromFrame(selectedFrame, correlatedEvents.map(e => e.id))}
-                    className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-xl transition shadow-sm flex items-center justify-center space-x-2 text-xs"
+                  <Button
+                    fullWidth
+                    size="sm"
+                    variant="primary"
+                    onPress={() => onBookmarkFromFrame(selectedFrame, correlatedEvents.map(e => e.id))}
+                    className="gap-2 font-medium"
                   >
-                    <BookmarkIcon className="w-3.5 h-3.5" />
+                    <BookmarkIcon className="size-3.5" />
                     <span>Bookmark Event @ +{selectedFrame.timestamp.toFixed(2)}s ({correlatedEvents.length} Correlated IDs)</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
 
             {/* Bottom Send Action */}
-            <button
-              onClick={() => onSendCustomFrame(selectedFrame.id, selectedFrame.data, {
+            <Button
+              fullWidth
+              size="sm"
+              variant="secondary"
+              onPress={() => onSendCustomFrame(selectedFrame.id, selectedFrame.data, {
                 isFd: selectedFrame.isFd || selectedFrame.data.length > 8,
                 brs: selectedFrame.brs,
                 esi: selectedFrame.esi,
               })}
-              className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-medium rounded-xl transition border border-slate-700 text-xs cursor-pointer"
+              className="font-medium"
             >
               Resend {selectedFrame.isFd || selectedFrame.data.length > 8 ? 'CAN FD ' : ''}Frame ({selectedFrame.id})
-            </button>
+            </Button>
           </div>
         </div>
       )}

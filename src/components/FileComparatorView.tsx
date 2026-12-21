@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { GitCompare, Upload, FileText, ArrowRight, CheckCircle, RefreshCw } from 'lucide-react';
+import { GitCompare, FileText } from 'lucide-react';
+import { Button, Card } from '@heroui/react';
 import { FileComparisonResult, CANFrame } from '../types';
 import { parseCanFile } from '../utils/logParser';
 
@@ -100,100 +101,102 @@ export const FileComparatorView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-950 text-slate-100 p-6 overflow-y-auto">
-      <div className="max-w-6xl mx-auto w-full space-y-6">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+    <div className="flex flex-1 flex-col overflow-y-auto bg-background p-6 text-foreground">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
+        <div className="flex items-center justify-between border-b border-separator pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-              <GitCompare className="w-5 h-5 text-blue-400" />
+            <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+              <GitCompare className="size-5 text-accent" />
               <span>Log File Comparator (Diff Engine)</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">Compare two CAN trace logs (e.g. before/after button press or ignition state) to isolate unique frames</p>
+            <p className="mt-0.5 text-xs text-muted">Compare two CAN trace logs (e.g. before/after button press or ignition state) to isolate unique frames</p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
-            <input 
-              ref={fileAInputRef} 
-              type="file" 
-              accept=".csv,.trc,.log,.asc,.txt,.json" 
-              className="hidden" 
-              onChange={handleLoadFileA} 
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <input
+              ref={fileAInputRef}
+              type="file"
+              accept=".csv,.trc,.log,.asc,.txt,.json"
+              className="hidden"
+              onChange={handleLoadFileA}
             />
-            <div className="flex items-center space-x-3">
-              <div className="p-2.5 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/30">
-                <FileText className="w-5 h-5" />
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg border border-accent/30 bg-accent-soft p-2.5 text-accent">
+                <FileText className="size-5" />
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Trace File A (Baseline)</span>
-                <div className="text-sm font-bold text-white mt-0.5">{fileAName}</div>
-                {framesA.length > 0 && <span className="text-[10px] text-blue-400 font-mono">{framesA.length} frames parsed</span>}
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Trace File A (Baseline)</span>
+                <div className="mt-0.5 text-sm font-bold text-foreground">{fileAName}</div>
+                {framesA.length > 0 && <span className="font-mono text-[10px] text-accent">{framesA.length} frames parsed</span>}
               </div>
             </div>
-            <button 
-              onClick={() => fileAInputRef.current?.click()}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => fileAInputRef.current?.click()}
             >
               Choose File A
-            </button>
-          </div>
+            </Button>
+          </Card>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
-            <input 
-              ref={fileBInputRef} 
-              type="file" 
-              accept=".csv,.trc,.log,.asc,.txt,.json" 
-              className="hidden" 
-              onChange={handleLoadFileB} 
+          <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <input
+              ref={fileBInputRef}
+              type="file"
+              accept=".csv,.trc,.log,.asc,.txt,.json"
+              className="hidden"
+              onChange={handleLoadFileB}
             />
-            <div className="flex items-center space-x-3">
-              <div className="p-2.5 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30">
-                <FileText className="w-5 h-5" />
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg border border-success/30 bg-success-soft p-2.5 text-success">
+                <FileText className="size-5" />
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Trace File B (Comparison)</span>
-                <div className="text-sm font-bold text-white mt-0.5">{fileBName}</div>
-                {framesB.length > 0 && <span className="text-[10px] text-emerald-400 font-mono">{framesB.length} frames parsed</span>}
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Trace File B (Comparison)</span>
+                <div className="mt-0.5 text-sm font-bold text-foreground">{fileBName}</div>
+                {framesB.length > 0 && <span className="font-mono text-[10px] text-success">{framesB.length} frames parsed</span>}
               </div>
             </div>
-            <button 
-              onClick={() => fileBInputRef.current?.click()}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => fileBInputRef.current?.click()}
             >
               Choose File B
-            </button>
-          </div>
+            </Button>
+          </Card>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-          <h3 className="text-xs font-semibold text-slate-300 mb-3">Differential Analysis ({results.length} IDs Compared)</h3>
+        <Card className="flex flex-col p-5">
+          <h3 className="mb-3 text-sm font-bold text-foreground">Differential Analysis ({results.length} IDs Compared)</h3>
 
           <div className="overflow-auto">
             <table className="w-full text-left font-mono text-xs">
-              <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+              <thead className="border-b border-border bg-background text-muted">
                 <tr>
-                  <th className="py-2.5 px-3">Frame ID</th>
-                  <th className="py-2.5 px-3">Name</th>
-                  <th className="py-2.5 px-3 text-right">Count A</th>
-                  <th className="py-2.5 px-3 text-right">Count B</th>
-                  <th className="py-2.5 px-3">Difference Summary</th>
+                  <th className="px-3 py-2.5">Frame ID</th>
+                  <th className="px-3 py-2.5">Name</th>
+                  <th className="px-3 py-2.5 text-right">Count A</th>
+                  <th className="px-3 py-2.5 text-right">Count B</th>
+                  <th className="px-3 py-2.5">Difference Summary</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-separator">
                 {results.map((r, i) => (
-                  <tr key={i} className="hover:bg-slate-950/40">
-                    <td className="py-2.5 px-3 font-bold text-blue-400">{r.frameId}</td>
-                    <td className="py-2.5 px-3 text-slate-200 font-sans">{r.name}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-400">{r.countA}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-300">{r.countB}</td>
-                    <td className="py-2.5 px-3 text-amber-400 font-sans text-xs">{r.diffSummary}</td>
+                  <tr key={i} className="hover:bg-background/40">
+                    <td className="px-3 py-2.5 font-bold text-accent">{r.frameId}</td>
+                    <td className="px-3 py-2.5 font-sans text-foreground">{r.name}</td>
+                    <td className="px-3 py-2.5 text-right text-muted">{r.countA}</td>
+                    <td className="px-3 py-2.5 text-right text-foreground">{r.countB}</td>
+                    <td className="px-3 py-2.5 font-sans text-xs text-warning">{r.diffSummary}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Play, Pause, RotateCcw, FastForward, Rewind, Shield, Radio, CheckCircle } from 'lucide-react';
+import { Play, Pause, RotateCcw, FastForward, Rewind, Shield } from 'lucide-react';
+import { Button } from '@heroui/react';
 import { ConnectionConfig, CANFrame } from '../types';
 import { formatBitrate } from '../utils/canFd';
 
@@ -37,10 +38,12 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   onJumpToEnd
 }) => {
   const activeConn = connections.find(c => c.status === 'Connected') || connections[0];
-  
+  const isConnected = activeConn?.status === 'Connected';
+
   const minTime = frames.length > 0 ? frames[0].timestamp : 0;
   const maxTime = frames.length > 0 ? frames[frames.length - 1].timestamp : 0;
   const displayCurrentTime = isCapturing ? maxTime : playbackTime;
+  const playbackLocked = isCapturing || frames.length === 0;
 
   const handleTogglePlay = () => {
     if (isCapturing) return;
@@ -56,17 +59,17 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   };
 
   return (
-    <footer className="h-12 bg-slate-950 border-t border-slate-800/80 px-4 flex items-center justify-between text-xs text-slate-300 shrink-0 select-none z-30">
+    <footer className="z-30 flex h-12 shrink-0 select-none items-center justify-between gap-3 border-t border-border bg-surface px-4 text-xs text-muted">
       {/* Left connection & status */}
-      <div className="flex items-center space-x-4 min-w-[240px]">
-        <div className="flex items-center space-x-2">
-          <span className={`w-2.5 h-2.5 rounded-full ${activeConn?.status === 'Connected' ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-          <span className="font-semibold text-white truncate max-w-[120px]">{activeConn ? activeConn.name : 'No Connection'}</span>
+      <div className="flex min-w-[240px] items-center gap-4">
+        <div className="flex items-center gap-2">
+          <span className={`size-2.5 rounded-full ${isConnected ? 'bg-success' : 'bg-danger'}`} />
+          <span className="max-w-[120px] truncate font-semibold text-foreground">{activeConn ? activeConn.name : 'No Connection'}</span>
         </div>
-        <span className="text-slate-600">|</span>
-        <div className="font-mono text-slate-400 whitespace-nowrap">
+        <span className="h-4 w-px bg-border" />
+        <div className="whitespace-nowrap font-mono text-muted">
           Bitrate:{' '}
-          <span className="text-white font-medium">
+          <span className="font-medium text-foreground">
             {activeConn
               ? activeConn.canFdEnabled
                 ? `${formatBitrate(activeConn.baudRate)} / ${formatBitrate(activeConn.dataBitrate || 2000000)} FD`
@@ -74,53 +77,44 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
               : '500 kbps'}
           </span>
         </div>
-        <span className="text-slate-600">|</span>
-        <div className="font-mono text-slate-400">
-          Frames: <span className="text-white font-medium">{frameCount.toLocaleString()}</span>
+        <span className="h-4 w-px bg-border" />
+        <div className="font-mono text-muted">
+          Frames: <span className="font-medium text-foreground">{frameCount.toLocaleString()}</span>
         </div>
       </div>
 
       {/* Center Media Editing Scrubber / Playback Bar */}
-      <div className="flex items-center space-x-3 w-[520px] max-w-full">
+      <div className="flex w-[520px] max-w-full items-center gap-3">
         {/* Jump to Start */}
-        <button
-          onClick={onJumpToStart}
-          disabled={isCapturing || frames.length === 0}
-          className={`p-1.5 rounded-lg transition ${
-            isCapturing || frames.length === 0
-              ? 'text-slate-600 cursor-not-allowed'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900 cursor-pointer'
-          }`}
-          title={isCapturing ? "Playback disabled while capturing" : "Jump to Trace Start (0.00s)"}
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-        </button>
+        <span title={isCapturing ? 'Playback disabled while capturing' : 'Jump to Trace Start (0.00s)'} className="inline-flex">
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label={isCapturing ? 'Playback disabled while capturing' : 'Jump to Trace Start'}
+            isDisabled={playbackLocked}
+            onPress={() => onJumpToStart && onJumpToStart()}
+          >
+            <RotateCcw className="size-3.5" />
+          </Button>
+        </span>
 
         {/* Step Backward */}
-        <button
-          onClick={() => onStepFrame && onStepFrame('backward')}
-          disabled={isCapturing || frames.length === 0}
-          className={`p-1.5 rounded-lg transition ${
-            isCapturing || frames.length === 0
-              ? 'text-slate-600 cursor-not-allowed'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900 cursor-pointer'
-          }`}
-          title={isCapturing ? "Playback disabled while capturing" : "Step Backward 1 Frame"}
-        >
-          <Rewind className="w-3.5 h-3.5" />
-        </button>
+        <span title={isCapturing ? 'Playback disabled while capturing' : 'Step Backward 1 Frame'} className="inline-flex">
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label={isCapturing ? 'Playback disabled while capturing' : 'Step Backward 1 Frame'}
+            isDisabled={playbackLocked}
+            onPress={() => onStepFrame && onStepFrame('backward')}
+          >
+            <Rewind className="size-3.5" />
+          </Button>
+        </span>
 
         {/* Play/Pause Button */}
-        <button
-          onClick={handleTogglePlay}
-          disabled={isCapturing || frames.length === 0}
-          className={`p-2 rounded-xl transition flex items-center justify-center ${
-            isCapturing || frames.length === 0
-              ? 'bg-slate-800 text-slate-500 cursor-not-allowed opacity-60'
-              : isPlaybackActive
-                ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-sm cursor-pointer'
-                : 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm cursor-pointer'
-          }`}
+        <span
           title={
             isCapturing
               ? 'Playback is disabled during live capture. Pause Capture to scrub or replay.'
@@ -128,39 +122,55 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
                 ? 'Pause Replay'
                 : 'Start Trace Replay (Read-only, no re-recording)'
           }
+          className="inline-flex"
         >
-          {isPlaybackActive ? (
-            <Pause className="w-3.5 h-3.5 fill-white" />
-          ) : (
-            <Play className="w-3.5 h-3.5 fill-white" />
-          )}
-        </button>
+          <Button
+            isIconOnly
+            size="sm"
+            variant={isPlaybackActive ? 'secondary' : 'primary'}
+            aria-label={
+              isCapturing
+                ? 'Playback is disabled during live capture'
+                : isPlaybackActive
+                  ? 'Pause Replay'
+                  : 'Start Trace Replay'
+            }
+            isDisabled={playbackLocked}
+            onPress={handleTogglePlay}
+          >
+            {isPlaybackActive ? (
+              <Pause className="size-3.5" />
+            ) : (
+              <Play className="size-3.5" />
+            )}
+          </Button>
+        </span>
 
         {/* Step Forward */}
-        <button
-          onClick={() => onStepFrame && onStepFrame('forward')}
-          disabled={isCapturing || frames.length === 0}
-          className={`p-1.5 rounded-lg transition ${
-            isCapturing || frames.length === 0
-              ? 'text-slate-600 cursor-not-allowed'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900 cursor-pointer'
-          }`}
-          title={isCapturing ? "Playback disabled while capturing" : "Step Forward 1 Frame"}
-        >
-          <FastForward className="w-3.5 h-3.5" />
-        </button>
+        <span title={isCapturing ? 'Playback disabled while capturing' : 'Step Forward 1 Frame'} className="inline-flex">
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label={isCapturing ? 'Playback disabled while capturing' : 'Step Forward 1 Frame'}
+            isDisabled={playbackLocked}
+            onPress={() => onStepFrame && onStepFrame('forward')}
+          >
+            <FastForward className="size-3.5" />
+          </Button>
+        </span>
 
         {/* Scrubber Slider & Timing */}
-        <div className="flex-1 flex flex-col space-y-1">
-          <div className="flex justify-between text-[10px] font-mono text-slate-400">
+        <div className="flex flex-1 flex-col gap-1">
+          <div className="flex justify-between font-mono text-[10px] text-muted">
             <span>+{displayCurrentTime.toFixed(2)}s</span>
             {isCapturing ? (
-              <span className="text-amber-400/90 font-medium flex items-center space-x-1" title="Live CAN bus capture is actively recording into the buffer">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse inline-block" />
+              <span className="flex items-center gap-1 font-medium text-warning" title="Live CAN bus capture is actively recording into the buffer">
+                <span className="inline-block size-1.5 rounded-full bg-warning" />
                 <span>Live Capture (Playback Locked)</span>
               </span>
             ) : (
-              <span className="text-blue-400 font-bold">
+              <span className={`font-bold ${isPlaybackActive ? 'text-accent' : 'text-muted'}`}>
                 {isPlaybackActive ? `${playbackSpeed}x Replay (Read-only)` : 'Scrubber (Paused)'}
               </span>
             )}
@@ -171,51 +181,49 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
             min={minTime}
             max={maxTime || 1}
             step={0.01}
-            disabled={isCapturing || frames.length === 0}
+            disabled={playbackLocked}
             value={displayCurrentTime}
             onChange={handleSliderChange}
-            className={`w-full h-1.5 rounded-lg ${
-              isCapturing || frames.length === 0
-                ? 'bg-slate-800 accent-slate-600 cursor-not-allowed opacity-50'
-                : 'accent-blue-500 bg-slate-900 cursor-pointer'
-            }`}
-            title={isCapturing ? "Pause Capture above to scrub the recorded trace" : "Scrub through recorded CAN timeline"}
+            className="h-1.5 w-full cursor-pointer accent-accent disabled:cursor-not-allowed disabled:opacity-50"
+            title={isCapturing ? 'Pause Capture above to scrub the recorded trace' : 'Scrub through recorded CAN timeline'}
           />
         </div>
 
         {/* Speed Selector */}
-        <div className="flex items-center space-x-1">
-          {[0.5, 1, 2, 5].map(spd => (
-            <button
-              key={spd}
-              onClick={() => setPlaybackSpeed && setPlaybackSpeed(spd)}
-              disabled={isCapturing || frames.length === 0}
-              className={`px-1.5 py-1 rounded text-[10px] font-mono font-bold transition ${
-                isCapturing || frames.length === 0
-                  ? 'text-slate-600 cursor-not-allowed'
-                  : playbackSpeed === spd
-                    ? 'bg-blue-600/30 text-blue-400 border border-blue-500/30 cursor-pointer'
-                    : 'text-slate-400 hover:text-white cursor-pointer'
-              }`}
-              title={`Set playback speed to ${spd}x`}
-            >
-              {spd}x
-            </button>
-          ))}
+        <div className="flex items-center gap-1">
+          {[0.5, 1, 2, 5].map(spd => {
+            const isActiveSpeed = playbackSpeed === spd;
+            return (
+              <span key={spd} title={`Set playback speed to ${spd}x`} className="inline-flex">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isDisabled={playbackLocked}
+                  onPress={() => setPlaybackSpeed && setPlaybackSpeed(spd)}
+                  aria-pressed={isActiveSpeed}
+                  className={`h-6 min-h-0 px-1.5 font-mono text-[10px] font-bold ${
+                    isActiveSpeed ? 'bg-accent-soft text-accent hover:bg-accent-soft-hover' : ''
+                  }`}
+                >
+                  {spd}x
+                </Button>
+              </span>
+            );
+          })}
         </div>
       </div>
 
       {/* Right system info & status */}
-      <div className="flex items-center space-x-4 font-mono text-[11px] text-slate-400">
+      <div className="flex items-center gap-4 font-mono text-[11px] text-muted">
         <div>
           Status:{' '}
-          <span className={isCapturing ? 'text-emerald-400 font-medium' : 'text-amber-400 font-medium'}>
+          <span className={`font-medium ${isCapturing ? 'text-success' : 'text-warning'}`}>
             {isCapturing ? 'Recording' : 'Paused'}
           </span>
         </div>
-        <span className="text-slate-600">|</span>
-        <div className="text-emerald-400 flex items-center space-x-1">
-          <Shield className="w-3.5 h-3.5" />
+        <span className="h-4 w-px bg-border" />
+        <div className="flex items-center gap-1 text-success">
+          <Shield className="size-3.5" />
           <span>Buffer OK</span>
         </div>
       </div>

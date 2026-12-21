@@ -728,7 +728,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 font-sans">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-background font-sans text-foreground">
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -748,7 +748,11 @@ export default function App() {
 
       {/* Floating Notification Toast */}
       {toastMessage && (
-        <div className="fixed bottom-12 right-6 z-50 bg-blue-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl border border-blue-400/40 animate-bounce">
+        <div
+          role="status"
+          className="fixed bottom-12 right-6 z-50 flex items-center gap-2 rounded-lg border border-accent/40 bg-overlay px-4 py-2.5 text-xs font-medium text-overlay-foreground shadow-overlay"
+        >
+          <span className="size-2 shrink-0 rounded-full bg-accent" />
           {toastMessage}
         </div>
       )}

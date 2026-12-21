@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { VolumeX, ShieldOff, Filter, Sparkles, Crosshair } from 'lucide-react';
+import { Separator } from '@heroui/react';
 import { formatByteHex } from '../utils/canBehaviorFilter';
 
 export interface ByteContextMenuState {
@@ -69,19 +70,22 @@ export const ByteContextMenu: React.FC<ByteContextMenuProps> = ({
   const clampedX = Math.min(menu.x, Math.max(8, window.innerWidth - menuWidth - 12));
   const clampedY = Math.min(menu.y, Math.max(8, window.innerHeight - menuHeight - 12));
 
+  const itemClass =
+    'flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-surface-secondary focus-visible:bg-surface-secondary focus-visible:outline-none';
+
   return (
     <div
       ref={menuRef}
       role="menu"
       style={{ left: clampedX, top: clampedY }}
-      className="fixed z-50 w-[270px] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 text-xs text-slate-200 select-none"
+      className="fixed z-50 w-[270px] overflow-hidden rounded-lg border border-border bg-overlay py-1.5 text-xs text-overlay-foreground shadow-overlay select-none"
       onContextMenu={e => e.preventDefault()}
     >
-      <div className="px-3 py-1.5 border-b border-slate-800 flex items-center justify-between font-mono text-[11px]">
-        <span className="font-semibold text-blue-400">
+      <div className="flex items-center justify-between border-b border-separator px-3 py-1.5 font-mono text-[11px]">
+        <span className="font-semibold text-accent">
           {menu.canId} · D{byteOneBased}
         </span>
-        <span className="text-slate-400">
+        <span className="text-muted">
           {hasTransition && prevHex ? `${prevHex} → ${currHex}` : `0x${currHex}`}
         </span>
       </div>
@@ -95,12 +99,12 @@ export const ByteContextMenu: React.FC<ByteContextMenuProps> = ({
               onMuteTransition(menu.canId, byteOneBased, prevHex, currHex);
               onClose();
             }}
-            className="w-full px-3 py-1.5 text-left hover:bg-slate-800 flex items-center space-x-2 transition cursor-pointer"
+            className={itemClass}
           >
-            <VolumeX className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+            <VolumeX className="size-3.5 shrink-0 text-danger" />
             <span className="truncate">
               Mute transition{' '}
-              <span className="font-mono text-rose-300">
+              <span className="font-mono text-danger">
                 {menu.canId} D{byteOneBased}:{prevHex}-&gt;{currHex}
               </span>
             </span>
@@ -114,12 +118,12 @@ export const ByteContextMenu: React.FC<ByteContextMenuProps> = ({
             onMuteExactValue(menu.canId, byteOneBased, currHex);
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left hover:bg-slate-800 flex items-center space-x-2 transition cursor-pointer"
+          className={itemClass}
         >
-          <Filter className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <Filter className="size-3.5 shrink-0 text-warning" />
           <span className="truncate">
             Mute value{' '}
-            <span className="font-mono text-amber-300">
+            <span className="font-mono text-warning">
               {menu.canId} D{byteOneBased}:{currHex}
             </span>
           </span>
@@ -132,15 +136,15 @@ export const ByteContextMenu: React.FC<ByteContextMenuProps> = ({
             onIgnoreCounterByte(menu.canId, byteOneBased);
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left hover:bg-slate-800 flex items-center space-x-2 transition cursor-pointer"
+          className={itemClass}
         >
-          <ShieldOff className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <ShieldOff className="size-3.5 shrink-0 text-muted" />
           <span className="truncate">
-            Ignore <span className="font-mono text-slate-100">D{byteOneBased}</span> as counter / CRC
+            Ignore <span className="font-mono text-foreground">D{byteOneBased}</span> as counter / CRC
           </span>
         </button>
 
-        <div className="my-1 border-t border-slate-800" />
+        <Separator className="my-1" />
 
         <button
           type="button"
@@ -149,11 +153,11 @@ export const ByteContextMenu: React.FC<ByteContextMenuProps> = ({
             onShowTransitionsToValue(currHex);
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left hover:bg-slate-800 flex items-center space-x-2 transition cursor-pointer"
+          className={itemClass}
         >
-          <Sparkles className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+          <Sparkles className="size-3.5 shrink-0 text-accent" />
           <span className="truncate">
-            Show all bytes changing <span className="font-mono text-blue-300">*-&gt;{currHex}</span>
+            Show all bytes changing <span className="font-mono text-accent">*-&gt;{currHex}</span>
           </span>
         </button>
 
@@ -164,11 +168,11 @@ export const ByteContextMenu: React.FC<ByteContextMenuProps> = ({
             onIsolateCanId(menu.canId);
             onClose();
           }}
-          className="w-full px-3 py-1.5 text-left hover:bg-slate-800 flex items-center space-x-2 transition cursor-pointer"
+          className={itemClass}
         >
-          <Crosshair className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <Crosshair className="size-3.5 shrink-0 text-success" />
           <span className="truncate">
-            Isolate CAN ID <span className="font-mono text-emerald-300">{menu.canId}</span>
+            Isolate CAN ID <span className="font-mono text-success">{menu.canId}</span>
           </span>
         </button>
       </div>

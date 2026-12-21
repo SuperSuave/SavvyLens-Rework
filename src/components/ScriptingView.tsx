@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Code, Play, Square, Terminal, CheckCircle } from 'lucide-react';
+import { Code, Play, Square, Terminal } from 'lucide-react';
+import { Button, Card } from '@heroui/react';
 import { ScriptItem } from '../types';
 import { INITIAL_SCRIPTS } from '../data/mockData';
 
@@ -34,62 +35,59 @@ export const ScriptingView: React.FC<ScriptingViewProps> = ({ onRunScript }) => 
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex flex-1 overflow-hidden bg-background text-foreground">
       {/* Script List Sidebar */}
-      <div className="w-80 bg-slate-900 border-r border-slate-800 flex flex-col">
-        <div className="p-3 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <Code className="w-4 h-4 text-blue-400" />
-            <h2 className="font-bold text-sm text-white">Automation Scripts</h2>
+      <div className="flex w-80 flex-col border-r border-border bg-surface">
+        <div className="flex items-center justify-between border-b border-separator p-3">
+          <div className="flex items-center gap-2">
+            <Code className="size-4 text-accent" />
+            <h2 className="text-sm font-bold text-foreground">Automation Scripts</h2>
           </div>
-          <span className="text-xs text-slate-400 font-mono">JavaScript</span>
+          <span className="font-mono text-xs text-muted">JavaScript</span>
         </div>
 
-        <div className="flex-1 overflow-auto p-2 space-y-1">
+        <div className="flex-1 space-y-1 overflow-auto p-2">
           {scripts.map(script => (
             <div
               key={script.id}
               onClick={() => setSelectedScriptId(script.id)}
-              className={`p-3 rounded-xl cursor-pointer transition border ${
+              className={`cursor-pointer rounded-lg border p-3 transition ${
                 selectedScriptId === script.id
-                  ? 'bg-blue-600/15 border-blue-500/40 text-blue-300'
-                  : 'bg-slate-950/60 border-slate-800/80 hover:bg-slate-800/60 text-slate-300'
+                  ? 'border-accent/40 bg-accent-soft text-accent'
+                  : 'border-border bg-background/60 text-muted hover:bg-surface-secondary/60'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-xs text-slate-200">{script.name}</span>
-                <span className={`w-2 h-2 rounded-full ${script.active ? 'bg-emerald-500 animate-ping' : 'bg-slate-600'}`} />
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-xs font-medium ${selectedScriptId === script.id ? 'text-accent' : 'text-foreground'}`}>{script.name}</span>
+                <span className={`size-2 shrink-0 rounded-full ${script.active ? 'bg-success' : 'bg-muted/40'}`} />
               </div>
-              <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{script.description}</p>
+              <p className="mt-1 line-clamp-2 text-[11px] text-muted">{script.description}</p>
             </div>
           ))}
         </div>
       </div>
 
       {/* Editor & Output Panel */}
-      <div className="flex-1 flex flex-col p-6 overflow-y-auto space-y-6">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+      <div className="flex flex-1 flex-col space-y-6 overflow-y-auto p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white">{currentScript.name}</h2>
-            <p className="text-xs text-slate-400 mt-0.5">{currentScript.description}</p>
+            <h2 className="text-lg font-bold text-foreground">{currentScript.name}</h2>
+            <p className="mt-0.5 text-xs text-muted">{currentScript.description}</p>
           </div>
 
-          <button
-            onClick={() => handleToggleRun(currentScript.id)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-2 transition shadow-sm ${
-              currentScript.active 
-                ? 'bg-rose-600 hover:bg-rose-500 text-white' 
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-            }`}
+          <Button
+            size="sm"
+            variant={currentScript.active ? 'danger' : 'primary'}
+            onPress={() => handleToggleRun(currentScript.id)}
           >
-            {currentScript.active ? <Square className="w-4 h-4 fill-white" /> : <Play className="w-4 h-4 fill-white" />}
-            <span>{currentScript.active ? 'Stop Script' : 'Run Script'}</span>
-          </button>
+            {currentScript.active ? <Square className="size-4" /> : <Play className="size-4" />}
+            {currentScript.active ? 'Stop Script' : 'Run Script'}
+          </Button>
         </div>
 
         {/* Code Editor Box */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col">
-          <div className="bg-slate-950 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs text-slate-400">
+        <Card className="flex flex-col overflow-hidden p-0">
+          <div className="flex items-center justify-between border-b border-separator bg-background px-4 py-2.5 text-xs text-muted">
             <span className="font-mono">script.js</span>
             <span>JavaScript (ES2022)</span>
           </div>
@@ -99,30 +97,35 @@ export const ScriptingView: React.FC<ScriptingViewProps> = ({ onRunScript }) => 
               const val = e.target.value;
               setScripts(prev => prev.map(s => s.id === currentScript.id ? { ...s, code: val } : s));
             }}
-            className="w-full h-64 bg-slate-900 text-slate-200 font-mono text-xs p-4 focus:outline-none resize-none leading-relaxed"
+            className="h-64 w-full resize-none bg-surface p-4 font-mono text-xs leading-relaxed text-foreground focus:outline-hidden"
             spellCheck={false}
           />
-        </div>
+        </Card>
 
         {/* Script Console Output */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col">
-          <div className="text-xs font-semibold text-slate-300 mb-2 flex items-center justify-between">
-            <span className="flex items-center space-x-1.5"><Terminal className="w-4 h-4 text-blue-400" /><span>VM Execution Console</span></span>
-            <button 
-              onClick={() => setConsoleOutput([])}
-              className="text-[11px] text-slate-400 hover:text-white"
+        <Card className="flex flex-col p-4">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+              <Terminal className="size-4 text-accent" />
+              <span>VM Execution Console</span>
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-auto min-h-0 px-1.5 py-0 text-[11px] text-muted"
+              onPress={() => setConsoleOutput([])}
             >
               Clear Console
-            </button>
+            </Button>
           </div>
-          <div className="bg-slate-950 rounded-xl p-3 border border-slate-800 font-mono text-xs text-slate-300 h-36 overflow-y-auto space-y-1">
+          <div className="h-36 space-y-1 overflow-y-auto rounded-lg border border-border bg-background p-3 font-mono text-xs">
             {consoleOutput.map((log, i) => (
-              <div key={i} className={log.includes('Started') || log.includes('Executing') ? 'text-emerald-400' : 'text-slate-300'}>
+              <div key={i} className={log.includes('Started') || log.includes('Executing') ? 'text-success' : 'text-foreground'}>
                 {log}
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

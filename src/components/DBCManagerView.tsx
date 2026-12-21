@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Database, CheckCircle, Upload, AlertCircle } from 'lucide-react';
+import { Database, CheckCircle, Upload } from 'lucide-react';
+import { Alert, Button, Card, Chip, Input, Label, ListBox, Select, Switch } from '@heroui/react';
 import { DBCMessage } from '../types';
 import { parseDbcContent } from '../utils/logParser';
 import { CAN_FD_VALID_LENGTHS, getSignalByteSpan } from '../utils/canFd';
@@ -75,172 +76,198 @@ export const DBCManagerView: React.FC<DBCManagerViewProps> = ({ dbcMessages, set
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex flex-1 overflow-hidden bg-background text-foreground">
       {/* Left Message List */}
-      <div className="w-80 bg-slate-900 border-r border-slate-800 flex flex-col">
-        <div className="p-3 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <Database className="w-4 h-4 text-blue-400" />
-            <h2 className="font-bold text-sm text-white">DBC Messages</h2>
+      <div className="flex w-80 flex-col border-r border-border bg-surface">
+        <div className="flex items-center justify-between border-b border-separator p-3">
+          <div className="flex items-center gap-2">
+            <Database className="size-4 text-accent" />
+            <h2 className="text-sm font-bold text-foreground">DBC Messages</h2>
           </div>
-          <div className="flex items-center space-x-1.5">
-            <input 
+          <div className="flex items-center gap-1.5">
+            <input
               ref={dbcFileInputRef}
-              type="file" 
-              accept=".dbc,.json" 
-              className="hidden" 
+              type="file"
+              accept=".dbc,.json"
+              className="hidden"
               onChange={handleDbcFileUpload}
             />
-            <button
-              onClick={() => dbcFileInputRef.current?.click()}
-              title="Import .dbc database"
-              className="flex items-center space-x-1 px-2 py-1 bg-slate-800 hover:bg-slate-700 text-blue-300 rounded-md border border-slate-700 text-[11px] font-semibold transition cursor-pointer"
-            >
-              <Upload className="w-3 h-3 text-blue-400" />
-              <span>Import</span>
-            </button>
-            <span className="text-xs bg-blue-600/20 text-blue-400 px-2 py-0.5 rounded-full border border-blue-500/30">
-              {dbcMessages.length}
+            <span title="Import .dbc database" className="inline-flex">
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => dbcFileInputRef.current?.click()}
+              >
+                <Upload className="size-3.5" />
+                Import
+              </Button>
             </span>
+            <Chip size="sm" variant="soft" color="accent">
+              <Chip.Label>{dbcMessages.length}</Chip.Label>
+            </Chip>
           </div>
         </div>
 
         {importError && (
-          <div className="mx-2 mt-2 p-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-[11px] text-rose-300 flex items-start space-x-1.5">
-            <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-            <span>{importError}</span>
+          <div className="mx-2 mt-2">
+            <Alert status="danger">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Description>{importError}</Alert.Description>
+              </Alert.Content>
+            </Alert>
           </div>
         )}
 
-        <div className="flex-1 overflow-auto p-2 space-y-1">
+        <div className="flex-1 space-y-1 overflow-auto p-2">
           {dbcMessages.map((msg, idx) => {
             const isFdMsg = Boolean(msg.isFd || msg.dlc > 8);
+            const isSelected = selectedMsgIndex === idx;
             return (
-              <div
+              <button
+                type="button"
                 key={`${msg.id}-${idx}`}
                 onClick={() => setSelectedMsgIndex(idx)}
-                className={`p-2.5 rounded-xl cursor-pointer transition border ${
-                  selectedMsgIndex === idx
-                    ? 'bg-blue-600/15 border-blue-500/40 text-blue-300'
-                    : 'bg-slate-950/60 border-slate-800/80 hover:bg-slate-800/60 text-slate-300'
+                className={`w-full cursor-pointer rounded-lg border p-2.5 text-left transition ${
+                  isSelected
+                    ? 'border-accent/40 bg-accent-soft text-foreground'
+                    : 'border-border bg-background-secondary/60 text-foreground/85 hover:border-border-secondary hover:bg-surface-secondary'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-1.5">
-                    <span className="font-mono font-bold text-xs text-blue-400">{msg.hexId}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`font-mono text-xs font-bold ${isSelected ? 'text-accent' : 'text-foreground'}`}>{msg.hexId}</span>
                     {isFdMsg && (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold leading-none">
-                        FD
-                      </span>
+                      <Chip size="sm" variant="soft" color="accent">
+                        <Chip.Label className="font-mono font-bold leading-none">FD</Chip.Label>
+                      </Chip>
                     )}
                     {msg.isExtended && (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/40 font-mono font-bold leading-none">
-                        EXT
-                      </span>
+                      <Chip size="sm" variant="secondary">
+                        <Chip.Label className="font-mono font-bold leading-none">EXT</Chip.Label>
+                      </Chip>
                     )}
                   </div>
-                  <span className="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-400">{msg.sender}</span>
+                  <Chip size="sm" variant="secondary">
+                    <Chip.Label>{msg.sender}</Chip.Label>
+                  </Chip>
                 </div>
-                <div className="font-medium text-xs text-slate-200 mt-1">{msg.name}</div>
-                <div className="text-[11px] text-slate-400 mt-1 flex justify-between">
+                <div className="mt-1 text-xs font-medium text-foreground">{msg.name}</div>
+                <div className="mt-1 flex justify-between text-[11px] text-muted">
                   <span>DLC: {msg.dlc} bytes</span>
                   <span>{msg.signals.length} signals</span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
 
         {/* Add Message Form */}
-        <form onSubmit={handleAddMessage} className="p-3 bg-slate-950 border-t border-slate-800 space-y-2">
-          <div className="text-xs font-semibold text-slate-300">Add New DBC Message</div>
+        <form onSubmit={handleAddMessage} className="space-y-2 border-t border-separator bg-background p-3">
+          <div className="text-xs font-semibold text-foreground">Add New DBC Message</div>
           <div className="grid grid-cols-2 gap-2">
-            <input
+            <Input
+              aria-label="Message name"
               type="text"
               placeholder="Name (e.g. Radar_FD)"
               value={newMsgName}
               onChange={e => setNewMsgName(e.target.value)}
-              className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white placeholder-slate-500"
+              className="h-8 px-2 text-xs"
             />
-            <input
+            <Input
+              aria-label="Message ID"
               type="text"
               placeholder="ID (e.g. 0x2A0)"
               value={newMsgId}
               onChange={e => setNewMsgId(e.target.value)}
-              className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white placeholder-slate-500 font-mono"
+              className="h-8 px-2 font-mono text-xs"
             />
           </div>
           <div className="flex items-center justify-between gap-2">
-            <select
-              value={newMsgDlc}
-              onChange={e => {
-                const len = Number(e.target.value);
+            <Select
+              aria-label="DLC length"
+              className="min-w-0 flex-1"
+              value={String(newMsgDlc)}
+              onChange={(key) => {
+                if (key === null) return;
+                const len = Number(key);
                 setNewMsgDlc(len);
                 if (len > 8) setNewMsgIsFd(true);
               }}
-              className="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white font-mono"
             >
-              {CAN_FD_VALID_LENGTHS.filter(n => n > 0).map(n => (
-                <option key={n} value={n}>{n} Bytes{n > 8 ? ' (FD)' : ''}</option>
-              ))}
-            </select>
-            <label className="flex items-center space-x-1.5 text-xs text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={newMsgIsFd}
-                onChange={e => {
-                  setNewMsgIsFd(e.target.checked);
-                  if (!e.target.checked && newMsgDlc > 8) setNewMsgDlc(8);
-                }}
-                className="rounded border-slate-700 bg-slate-900 text-cyan-500 focus:ring-0"
-              />
-              <span className={newMsgIsFd ? 'text-cyan-300 font-mono font-semibold' : 'font-mono'}>CAN FD</span>
-            </label>
+              <Select.Trigger className="h-8 min-h-8 px-2 font-mono text-xs">
+                <Select.Value />
+                <Select.Indicator className="size-3.5" />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  {CAN_FD_VALID_LENGTHS.filter(n => n > 0).map(n => (
+                    <ListBox.Item key={n} id={String(n)} textValue={`${n} Bytes${n > 8 ? ' (FD)' : ''}`}>
+                      {n} Bytes{n > 8 ? ' (FD)' : ''}
+                      <ListBox.ItemIndicator />
+                    </ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+            <Switch
+              size="sm"
+              isSelected={newMsgIsFd}
+              onChange={(checked) => {
+                setNewMsgIsFd(checked);
+                if (!checked && newMsgDlc > 8) setNewMsgDlc(8);
+              }}
+            >
+              <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
+                <Label className="font-mono text-xs">CAN FD</Label>
+              </Switch.Content>
+            </Switch>
           </div>
-          <button
-            type="submit"
-            className="w-full py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium transition cursor-pointer"
-          >
+          <Button type="submit" size="sm" variant="primary" fullWidth>
             Add Message Definition
-          </button>
+          </Button>
         </form>
       </div>
 
       {/* Right Signal Inspector */}
-      <div className="flex-1 flex flex-col p-6 overflow-y-auto">
+      <div className="flex flex-1 flex-col overflow-y-auto p-6">
         {currentMsg ? (
           <div className="max-w-3xl space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator pb-4">
               <div>
-                <div className="flex items-center space-x-3">
-                  <span className="text-lg font-mono font-bold text-blue-400">{currentMsg.hexId}</span>
-                  <h2 className="text-lg font-bold text-white">{currentMsg.name}</h2>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono text-lg font-bold text-accent">{currentMsg.hexId}</span>
+                  <h2 className="text-lg font-bold text-foreground">{currentMsg.name}</h2>
                   {(currentMsg.isFd || currentMsg.dlc > 8) && (
-                    <span className="text-xs px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold">
-                      CAN FD
-                    </span>
+                    <Chip size="sm" variant="soft" color="accent">
+                      <Chip.Label className="font-mono font-bold">CAN FD</Chip.Label>
+                    </Chip>
                   )}
                   {currentMsg.isExtended && (
-                    <span className="text-xs px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/40 font-mono font-bold">
-                      29-bit EXT
-                    </span>
+                    <Chip size="sm" variant="soft">
+                      <Chip.Label className="font-mono font-bold">29-bit EXT</Chip.Label>
+                    </Chip>
                   )}
                 </div>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="mt-1 text-xs text-muted">
                   Sender: {currentMsg.sender} | DLC: {currentMsg.dlc} Bytes ({currentMsg.dlc * 8} bits)
                 </p>
               </div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center space-x-1">
-                  <CheckCircle className="w-3.5 h-3.5 mr-1" /> DBC Validated
-                </span>
+              <div className="flex items-center gap-2">
+                <Chip size="sm" variant="soft" color="success">
+                  <CheckCircle className="size-3.5" />
+                  <Chip.Label>DBC Validated</Chip.Label>
+                </Chip>
               </div>
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-slate-200 mb-3 flex items-center justify-between">
+              <h3 className="mb-3 flex items-center justify-between text-sm font-semibold text-foreground">
                 <span>Signals in Message ({currentMsg.signals.length})</span>
-                <span className="text-xs text-slate-400">Up to 512 bits • Motorola & Intel</span>
+                <span className="text-xs font-normal text-muted">Up to 512 bits • Motorola & Intel</span>
               </h3>
 
               <div className="space-y-3">
@@ -249,45 +276,45 @@ export const DBCManagerView: React.FC<DBCManagerViewProps> = ({ dbcMessages, set
                   const byteSpan = span.startByte === span.endByte ? `Byte D${span.startByte}` : `Bytes D${span.startByte}–D${span.endByte}`;
 
                   return (
-                    <div key={idx} className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="font-bold text-sm text-blue-300">{sig.name}</div>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-xs font-mono bg-blue-950/40 text-blue-300 px-2 py-0.5 rounded border border-blue-500/30 font-semibold">
-                            {byteSpan}
-                          </span>
-                          <span className="text-xs font-mono bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-slate-300">
-                            Start Bit {sig.startBit} ({sig.length} bits)
-                          </span>
+                    <Card key={idx} className="space-y-3 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-sm font-bold text-foreground">{sig.name}</div>
+                        <div className="flex items-center gap-2">
+                          <Chip size="sm" variant="soft" color="accent">
+                            <Chip.Label className="font-mono font-semibold">{byteSpan}</Chip.Label>
+                          </Chip>
+                          <Chip size="sm" variant="secondary">
+                            <Chip.Label className="font-mono">Start Bit {sig.startBit} ({sig.length} bits)</Chip.Label>
+                          </Chip>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                        <div className="bg-slate-950 p-2 rounded border border-slate-800/80">
-                          <span className="text-slate-400 block text-[10px]">Factor / Scale</span>
-                          <span className="font-mono text-slate-200 font-medium">{sig.factor}</span>
+                      <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
+                        <div className="rounded-md border border-border/70 bg-background p-2">
+                          <span className="block text-[10px] text-muted">Factor / Scale</span>
+                          <span className="font-mono font-medium text-foreground">{sig.factor}</span>
                         </div>
-                        <div className="bg-slate-950 p-2 rounded border border-slate-800/80">
-                          <span className="text-slate-400 block text-[10px]">Offset</span>
-                          <span className="font-mono text-slate-200 font-medium">{sig.offset}</span>
+                        <div className="rounded-md border border-border/70 bg-background p-2">
+                          <span className="block text-[10px] text-muted">Offset</span>
+                          <span className="font-mono font-medium text-foreground">{sig.offset}</span>
                         </div>
-                        <div className="bg-slate-950 p-2 rounded border border-slate-800/80">
-                          <span className="text-slate-400 block text-[10px]">Range</span>
-                          <span className="font-mono text-slate-200 font-medium">{sig.min} ~ {sig.max} {sig.unit}</span>
+                        <div className="rounded-md border border-border/70 bg-background p-2">
+                          <span className="block text-[10px] text-muted">Range</span>
+                          <span className="font-mono font-medium text-foreground">{sig.min} ~ {sig.max} {sig.unit}</span>
                         </div>
-                        <div className="bg-slate-950 p-2 rounded border border-slate-800/80">
-                          <span className="text-slate-400 block text-[10px]">Endianness</span>
-                          <span className="font-mono text-slate-200 font-medium">{sig.isBigEndian ? 'Big (Motorola)' : 'Little (Intel)'}</span>
+                        <div className="rounded-md border border-border/70 bg-background p-2">
+                          <span className="block text-[10px] text-muted">Endianness</span>
+                          <span className="font-mono font-medium text-foreground">{sig.isBigEndian ? 'Big (Motorola)' : 'Little (Intel)'}</span>
                         </div>
                       </div>
-                    </div>
+                    </Card>
                   );
                 })}
               </div>
             </div>
           </div>
         ) : (
-          <div className="flex-1 flex items-center justify-center text-slate-500">
+          <div className="flex flex-1 items-center justify-center text-muted">
             Select a message to inspect signals
           </div>
         )}

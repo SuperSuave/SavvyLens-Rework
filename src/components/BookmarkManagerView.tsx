@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { 
-  Bookmark as BookmarkIcon, Plus, Trash2, Clock, Tag, Shield, 
-  Zap, Radio, Filter, ArrowRight, CheckCircle2, AlertCircle, Sparkles, Download,
-  Sliders, Settings, Disc, Play, Check, Crosshair
+import {
+  Bookmark as BookmarkIcon, Plus, Trash2, Clock, Tag,
+  Zap, Radio, Filter, Sparkles, Download,
+  Sliders, Play, Crosshair
 } from 'lucide-react';
+import {
+  Button, Card, Checkbox, Chip, Input, Label, ListBox, Select, TextArea, TextField
+} from '@heroui/react';
 import { Bookmark, CANFrame, CANMessageTrigger } from '../types';
 
 export interface AutoArmConfig {
@@ -16,8 +19,8 @@ export interface AutoArmConfig {
 interface BookmarkManagerViewProps {
   bookmarks: Bookmark[];
   onAddBookmark: (
-    title?: string, 
-    description?: string, 
+    title?: string,
+    description?: string,
     triggerMode?: 'Manual' | 'Shortcut' | 'Auto-Armed' | 'CAN-Triggered',
     extraData?: Partial<Bookmark>
   ) => Bookmark;
@@ -31,6 +34,21 @@ interface BookmarkManagerViewProps {
   setCanTriggers: React.Dispatch<React.SetStateAction<CANMessageTrigger[]>>;
   onSimulateCanTrigger: (trigger: CANMessageTrigger) => void;
 }
+
+const MATCH_CONDITIONS: { id: 'equals' | 'mask_set' | 'changed' | 'any_message'; label: string }[] = [
+  { id: 'equals', label: 'Byte Equals Expected Value' },
+  { id: 'mask_set', label: 'Bitmask Match (AND != 0)' },
+  { id: 'changed', label: 'Byte Mutated / Changed' },
+  { id: 'any_message', label: 'Any Frame on this ID' },
+];
+
+const TRIGGER_PRESETS: { label: string; name: string; canId: string; byteNum: number; condition: 'equals' | 'mask_set' | 'changed' | 'any_message'; hex: string }[] = [
+  { label: 'Steering Wheel Button (0x156 • Byte D1=0x24)', name: 'Steering Wheel Button', canId: '0x156', byteNum: 1, condition: 'equals', hex: '0x24' },
+  { label: 'Brake Pedal Switch (0x201 • Byte D4=0x02)', name: 'Brake Switch Closed', canId: '0x201', byteNum: 4, condition: 'equals', hex: '0x02' },
+  { label: 'Turn Signal Stalk (0x180 • Byte D2=0x10)', name: 'Turn Signal Stalk Left', canId: '0x180', byteNum: 2, condition: 'equals', hex: '0x10' },
+  { label: 'ABS Pulse Event (0x320 • Byte D5=0x01)', name: 'ABS Pulse Flag', canId: '0x320', byteNum: 5, condition: 'equals', hex: '0x01' },
+  { label: 'ADAS Radar FD (0x2A0 • Byte D16=0x07)', name: 'ADAS Radar FD Target Alert', canId: '0x2A0', byteNum: 16, condition: 'equals', hex: '0x07' },
+];
 
 export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
   bookmarks,
@@ -94,10 +112,10 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
 
   const handleCreateTrigger = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanId = triggerCanId.startsWith('0x') || triggerCanId.startsWith('0X') 
-      ? triggerCanId 
+    const cleanId = triggerCanId.startsWith('0x') || triggerCanId.startsWith('0X')
+      ? triggerCanId
       : `0x${triggerCanId}`;
-    
+
     const newTrig: CANMessageTrigger = {
       id: 'trig-' + Date.now(),
       name: triggerName.trim() || 'Mapped CAN Trigger',
@@ -126,575 +144,546 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-950 text-slate-100 p-6 overflow-y-auto">
-      <div className="max-w-6xl mx-auto w-full space-y-6">
+    <div className="flex flex-1 flex-col overflow-y-auto bg-background p-6 text-foreground">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
         {/* Header with SavvyLens Originator Attribution */}
-        <div className="flex flex-wrap items-center justify-between pb-4 border-b border-slate-800 gap-4">
-          <div>
-            <div className="flex items-center space-x-2">
-              <div className="p-2 bg-blue-600/20 text-blue-400 rounded-xl border border-blue-500/30">
-                <BookmarkIcon className="w-5 h-5" />
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-lg border border-accent/30 bg-accent-soft p-2 text-accent">
+              <BookmarkIcon className="size-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-bold text-foreground">SavvyLens Event Bookmarks & CAN Trigger Sync</h2>
+                <Chip size="sm" variant="soft" color="accent">
+                  <Chip.Label>Timeline Engine</Chip.Label>
+                </Chip>
               </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h2 className="text-lg font-bold text-white">SavvyLens Event Bookmarks & CAN Trigger Sync</h2>
-                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
-                    Timeline Engine
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Map known CAN messages (e.g. steering wheel buttons, pedals) to trigger bookmarks, plus key shortcuts [B] and Auto-Arm temporal delta correlation.
-                </p>
-              </div>
+              <p className="mt-0.5 text-xs text-muted">
+                Map known CAN messages (e.g. steering wheel buttons, pedals) to trigger bookmarks, plus key shortcuts [B] and Auto-Arm temporal delta correlation.
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => onAddBookmark(undefined, undefined, 'Manual')}
-              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center space-x-2 transition shadow-sm cursor-pointer"
+          <div className="flex items-center gap-2.5">
+            <Button
+              size="sm"
+              variant="primary"
+              onPress={() => onAddBookmark(undefined, undefined, 'Manual')}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Drop Bookmark Now (+{currentTimestamp.toFixed(2)}s)</span>
-            </button>
+              <Plus className="size-3.5" />
+              Drop Bookmark Now (+{currentTimestamp.toFixed(2)}s)
+            </Button>
             {bookmarks.length > 0 && (
-              <button
-                onClick={handleExportBookmarks}
-                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-medium flex items-center space-x-1.5 border border-slate-700 transition cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-400" />
-                <span>Export</span>
-              </button>
+              <Button size="sm" variant="secondary" onPress={handleExportBookmarks}>
+                <Download className="size-3.5" />
+                Export
+              </Button>
             )}
           </div>
         </div>
 
         {/* Control Deck: 3 System Modules */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {/* Quick Shortcut Card */}
-          <div className="bg-slate-900 border border-slate-800/80 rounded-2xl p-4 flex flex-col justify-between">
+          <Card className="flex flex-col justify-between p-4">
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
-                  <Sparkles className="w-4 h-4 text-amber-400" />
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Sparkles className="size-4 text-warning" />
                   <span>Global Shortcut</span>
                 </span>
-                <span className="text-[11px] font-mono bg-slate-950 px-2 py-0.5 rounded border border-slate-700 text-blue-400 font-bold">
-                  Key: [B]
-                </span>
+                <Chip size="sm" variant="secondary">
+                  <Chip.Label className="font-mono font-bold text-accent">Key: [B]</Chip.Label>
+                </Chip>
               </div>
-              <p className="text-xs text-slate-400 pt-1">
-                Press <strong className="text-slate-200">B</strong> anywhere in SavvyLens to instantaneously drop a timeline bookmark without taking your hands off vehicle testing.
+              <p className="pt-1 text-xs text-muted">
+                Press <strong className="text-foreground">B</strong> anywhere in SavvyLens to instantaneously drop a timeline bookmark without taking your hands off vehicle testing.
               </p>
             </div>
-            <div className="mt-3 text-[11px] text-slate-500 flex items-center space-x-1">
-              <Clock className="w-3 h-3 text-slate-400" />
+            <div className="mt-3 flex items-center gap-1 text-[11px] text-muted">
+              <Clock className="size-3" />
               <span>Current Bus Time: +{currentTimestamp.toFixed(3)}s</span>
             </div>
-          </div>
+          </Card>
 
           {/* Auto-Arm / Auto-Disable Subsystem */}
-          <div className={`border rounded-2xl p-4 flex flex-col justify-between transition ${
-            autoArm.enabled 
-              ? 'bg-emerald-950/20 border-emerald-500/40 shadow-sm' 
-              : 'bg-slate-900 border-slate-800/80'
-          }`}>
+          <Card
+            className={`flex flex-col justify-between p-4 transition ${
+              autoArm.enabled
+                ? 'border-success/40 bg-background-secondary'
+                : ''
+            }`}
+          >
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-200 flex items-center space-x-1.5">
-                  <Radio className={`w-4 h-4 ${autoArm.enabled ? 'text-emerald-400 animate-pulse' : 'text-slate-400'}`} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Radio className={`size-4 ${autoArm.enabled ? 'animate-pulse text-success' : 'text-muted'}`} />
                   <span>SavvyLens Auto-Arm Engine</span>
                 </span>
-                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                  autoArm.enabled 
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' 
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}>
-                  {autoArm.enabled ? 'ARMED' : 'DISARMED'}
-                </span>
+                <Chip size="sm" variant="soft" color={autoArm.enabled ? 'success' : 'default'}>
+                  <Chip.Label className="font-semibold">{autoArm.enabled ? 'ARMED' : 'DISARMED'}</Chip.Label>
+                </Chip>
               </div>
-              <p className="text-xs text-slate-400 pt-1">
+              <p className="pt-1 text-xs text-muted">
                 Arms SavvyLens to automatically capture a bookmark the moment physical vehicle actuation introduces new CAN IDs.
               </p>
             </div>
 
-            <div className="mt-3 flex items-center justify-between pt-2 border-t border-slate-800/80">
-              <label className="flex items-center space-x-1.5 text-xs text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoArm.autoDisableOnTrigger}
-                  onChange={e => setAutoArm(prev => ({ ...prev, autoDisableOnTrigger: e.target.checked }))}
-                  className="rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-0"
-                />
-                <span>Auto-Disable on Fire</span>
-              </label>
-              <button
-                onClick={handleToggleAutoArm}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  autoArm.enabled 
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white' 
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                }`}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator pt-2">
+              <Checkbox
+                isSelected={autoArm.autoDisableOnTrigger}
+                onChange={(checked: boolean) => setAutoArm(prev => ({ ...prev, autoDisableOnTrigger: checked }))}
+              >
+                <Checkbox.Content>
+                  <Checkbox.Control>
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  <Label className="text-xs">Auto-Disable on Fire</Label>
+                </Checkbox.Content>
+              </Checkbox>
+              <Button
+                size="sm"
+                variant={autoArm.enabled ? 'danger' : 'primary'}
+                onPress={handleToggleAutoArm}
               >
                 {autoArm.enabled ? 'Disarm' : 'Arm Detector'}
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
 
           {/* Temporal Delta Correlation Window */}
-          <div className="bg-slate-900 border border-slate-800/80 rounded-2xl p-4 flex flex-col justify-between">
+          <Card className="flex flex-col justify-between p-4">
             <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
-                <Zap className="w-4 h-4 text-blue-400" />
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Zap className="size-4 text-accent" />
                 <span>Correlation Delta Window (±Δt)</span>
               </span>
-              <p className="text-xs text-slate-400 pt-1">
+              <p className="pt-1 text-xs text-muted">
                 Time window around each bookmark to scan for newly introduced CAN IDs and concurrent payload mutations.
               </p>
             </div>
 
-            <div className="mt-3 flex items-center space-x-1.5 pt-2 border-t border-slate-800/80">
+            <div className="mt-3 flex items-center gap-1.5 border-t border-separator pt-2">
               {[100, 250, 500, 1000].map(ms => (
-                <button
+                <Button
                   key={ms}
-                  onClick={() => setAutoArm(prev => ({ ...prev, deltaWindowMs: ms }))}
-                  className={`flex-1 py-1 rounded-lg text-[11px] font-mono transition font-medium border cursor-pointer ${
-                    autoArm.deltaWindowMs === ms
-                      ? 'bg-blue-600 text-white border-blue-500'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
+                  size="sm"
+                  variant={autoArm.deltaWindowMs === ms ? 'primary' : 'secondary'}
+                  onPress={() => setAutoArm(prev => ({ ...prev, deltaWindowMs: ms }))}
+                  className="h-7 flex-1 px-0 font-mono text-[11px] font-medium"
                 >
                   ±{ms}ms
-                </button>
+                </Button>
               ))}
             </div>
-          </div>
+          </Card>
         </div>
 
         {/* SECTION: Mapped CAN Message Triggers (Steering Wheel / Button Sync) */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <Card className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator pb-3">
             <div>
-              <div className="flex items-center space-x-2">
-                <div className="p-1.5 bg-indigo-600/20 text-indigo-400 rounded-lg border border-indigo-500/30">
-                  <Crosshair className="w-4 h-4" />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="rounded-md border border-accent/30 bg-accent-soft p-1.5 text-accent">
+                  <Crosshair className="size-4" />
                 </div>
-                <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+                <h3 className="flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
                   <span>Mapped CAN Message Triggers (Steering Wheel & Sensor Sync)</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                    {canTriggers.filter(t => t.enabled).length} Active
-                  </span>
+                  <Chip size="sm" variant="soft" color="accent">
+                    <Chip.Label className="font-mono">{canTriggers.filter(t => t.enabled).length} Active</Chip.Label>
+                  </Chip>
                 </h3>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="mt-0.5 text-xs text-muted">
                 Map specific CAN messages (e.g. steering wheel button push, pedal switch) to automatically drop and sync bookmarks when incoming frames match.
               </p>
             </div>
 
-            <div className="flex items-center space-x-2">
-              <button
-                onClick={() => setIsAddingTrigger(!isAddingTrigger)}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer shadow-sm"
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant={isAddingTrigger ? 'secondary' : 'primary'}
+                onPress={() => setIsAddingTrigger(!isAddingTrigger)}
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAddingTrigger ? 'Close Builder' : 'Map New CAN Trigger'}</span>
-              </button>
+                <Plus className="size-3.5" />
+                {isAddingTrigger ? 'Close Builder' : 'Map New CAN Trigger'}
+              </Button>
             </div>
           </div>
 
           {/* Quick Presets Bar */}
-          <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
-            <span className="text-slate-500 font-medium whitespace-nowrap text-[11px]">Quick Presets:</span>
-            <button
-              onClick={() => applyTriggerPreset('Steering Wheel Button', '0x156', 1, 'equals', '0x24')}
-              className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-indigo-300 rounded-lg border border-slate-800 text-[11px] whitespace-nowrap transition cursor-pointer"
-            >
-              Steering Wheel Button (0x156 • Byte D1=0x24)
-            </button>
-            <button
-              onClick={() => applyTriggerPreset('Brake Switch Closed', '0x201', 4, 'equals', '0x02')}
-              className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-indigo-300 rounded-lg border border-slate-800 text-[11px] whitespace-nowrap transition cursor-pointer"
-            >
-              Brake Pedal Switch (0x201 • Byte D4=0x02)
-            </button>
-            <button
-              onClick={() => applyTriggerPreset('Turn Signal Stalk Left', '0x180', 2, 'equals', '0x10')}
-              className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-indigo-300 rounded-lg border border-slate-800 text-[11px] whitespace-nowrap transition cursor-pointer"
-            >
-              Turn Signal Stalk (0x180 • Byte D2=0x10)
-            </button>
-            <button
-              onClick={() => applyTriggerPreset('ABS Pulse Flag', '0x320', 5, 'equals', '0x01')}
-              className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-indigo-300 rounded-lg border border-slate-800 text-[11px] whitespace-nowrap transition cursor-pointer"
-            >
-              ABS Pulse Event (0x320 • Byte D5=0x01)
-            </button>
-            <button
-              onClick={() => applyTriggerPreset('ADAS Radar FD Target Alert', '0x2A0', 16, 'equals', '0x07')}
-              className="px-2.5 py-1 bg-cyan-950/30 hover:bg-cyan-900/40 text-cyan-300 rounded-lg border border-cyan-500/30 text-[11px] whitespace-nowrap transition cursor-pointer"
-            >
-              ADAS Radar FD (0x2A0 • Byte D16=0x07)
-            </button>
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+            <span className="whitespace-nowrap text-[11px] font-medium text-muted">Quick Presets:</span>
+            {TRIGGER_PRESETS.map(preset => (
+              <Button
+                key={preset.label}
+                size="sm"
+                variant="secondary"
+                className="h-7 whitespace-nowrap px-2.5 text-[11px] font-normal"
+                onPress={() => applyTriggerPreset(preset.name, preset.canId, preset.byteNum, preset.condition, preset.hex)}
+              >
+                {preset.label}
+              </Button>
+            ))}
           </div>
 
           {/* Add / Edit CAN Trigger Form */}
           {isAddingTrigger && (
-            <form onSubmit={handleCreateTrigger} className="bg-slate-950 p-4 rounded-xl border border-indigo-500/30 space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                <span className="text-xs font-semibold text-indigo-300 flex items-center space-x-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-indigo-400" />
+            <form onSubmit={handleCreateTrigger} className="space-y-4 rounded-lg border border-accent/30 bg-background p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator pb-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Sliders className="size-3.5 text-accent" />
                   <span>Configure CAN Message Trigger Mapping</span>
                 </span>
-                <span className="text-[11px] text-slate-400">Bytes evaluated as D1 through D64 (Classic & CAN FD)</span>
+                <span className="text-[11px] text-muted">Bytes evaluated as D1 through D64 (Classic & CAN FD)</span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Trigger / Button Name</label>
-                  <input
-                    type="text"
-                    value={triggerName}
-                    onChange={e => setTriggerName(e.target.value)}
-                    placeholder="e.g. Steering Wheel Cruise Button"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-                    required
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <TextField fullWidth isRequired value={triggerName} onChange={setTriggerName}>
+                  <Label>Trigger / Button Name</Label>
+                  <Input placeholder="e.g. Steering Wheel Cruise Button" />
+                </TextField>
 
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">CAN ID (Hex)</label>
-                  <input
-                    type="text"
-                    value={triggerCanId}
-                    onChange={e => setTriggerCanId(e.target.value)}
-                    placeholder="e.g. 0x156 or 0x2A0"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
-                    required
-                  />
-                </div>
+                <TextField fullWidth isRequired value={triggerCanId} onChange={setTriggerCanId}>
+                  <Label>CAN ID (Hex)</Label>
+                  <Input placeholder="e.g. 0x156 or 0x2A0" className="font-mono" />
+                </TextField>
 
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Target Byte (D1–D64)</label>
-                  <select
-                    aria-label="Target Byte (D1–D64)"
-                    value={targetByte}
-                    onChange={e => setTargetByte(Number(e.target.value))}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
-                  >
-                    {Array.from({ length: 64 }, (_, i) => i + 1).map(n => (
-                      <option key={n} value={n}>
-                        Byte D{n}{n === 1 ? ' (First Byte)' : n > 8 ? ' (CAN FD)' : ''}
-                      </option>
-                    ))}
-                    <option value={0}>Any Byte (Any Message on ID)</option>
-                  </select>
-                </div>
+                <Select
+                  className="w-full"
+                  value={String(targetByte)}
+                  onChange={(key) => {
+                    if (key !== null) setTargetByte(Number(key));
+                  }}
+                >
+                  <Label>Target Byte (D1–D64)</Label>
+                  <Select.Trigger className="font-mono">
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {Array.from({ length: 64 }, (_, i) => i + 1).map(n => {
+                        const label = `Byte D${n}${n === 1 ? ' (First Byte)' : n > 8 ? ' (CAN FD)' : ''}`;
+                        return (
+                          <ListBox.Item key={n} id={String(n)} textValue={label}>
+                            {label}
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        );
+                      })}
+                      <ListBox.Item id="0" textValue="Any Byte (Any Message on ID)">
+                        Any Byte (Any Message on ID)
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
 
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Match Condition</label>
-                  <select
-                    value={triggerCondition}
-                    onChange={e => setTriggerCondition(e.target.value as any)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="equals">Byte Equals Expected Value</option>
-                    <option value="mask_set">Bitmask Match (AND != 0)</option>
-                    <option value="changed">Byte Mutated / Changed</option>
-                    <option value="any_message">Any Frame on this ID</option>
-                  </select>
-                </div>
+                <Select
+                  className="w-full"
+                  value={triggerCondition}
+                  onChange={(key) => {
+                    if (key !== null) setTriggerCondition(String(key) as typeof triggerCondition);
+                  }}
+                >
+                  <Label>Match Condition</Label>
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {MATCH_CONDITIONS.map(opt => (
+                        <ListBox.Item key={opt.id} id={opt.id} textValue={opt.label}>
+                          {opt.label}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
               </div>
 
               {triggerCondition !== 'any_message' && triggerCondition !== 'changed' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">Expected Hex Value</label>
-                    <input
-                      type="text"
-                      value={expectedHex}
-                      onChange={e => setExpectedHex(e.target.value)}
-                      placeholder="e.g. 0x24 or 01"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
+                  <TextField fullWidth value={expectedHex} onChange={setExpectedHex}>
+                    <Label>Expected Hex Value</Label>
+                    <Input placeholder="e.g. 0x24 or 01" className="font-mono" />
+                  </TextField>
 
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">Bitmask (Optional, Hex)</label>
-                    <input
-                      type="text"
-                      value={maskHex}
-                      onChange={e => setMaskHex(e.target.value)}
-                      placeholder="e.g. 0xFF or 0x01"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
+                  <TextField fullWidth value={maskHex} onChange={setMaskHex}>
+                    <Label>Bitmask (Optional, Hex)</Label>
+                    <Input placeholder="e.g. 0xFF or 0x01" className="font-mono" />
+                  </TextField>
 
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">Debounce / Cooldown (ms)</label>
-                    <input
-                      type="number"
-                      value={triggerCooldownMs}
-                      onChange={e => setTriggerCooldownMs(Number(e.target.value))}
-                      placeholder="800"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
+                  <TextField
+                    fullWidth
+                    type="number"
+                    value={String(triggerCooldownMs)}
+                    onChange={(v) => setTriggerCooldownMs(Number(v))}
+                  >
+                    <Label>Debounce / Cooldown (ms)</Label>
+                    <Input placeholder="800" className="font-mono" />
+                  </TextField>
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={triggerAutoDisable}
-                    onChange={e => setTriggerAutoDisable(e.target.checked)}
-                    className="rounded border-slate-700 bg-slate-900 text-indigo-500 focus:ring-0"
-                  />
-                  <span>Disarm after 1 trigger (One-shot)</span>
-                </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-separator pt-2">
+                <Checkbox
+                  isSelected={triggerAutoDisable}
+                  onChange={(checked: boolean) => setTriggerAutoDisable(checked)}
+                >
+                  <Checkbox.Content>
+                    <Checkbox.Control>
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
+                    <Label className="text-xs">Disarm after 1 trigger (One-shot)</Label>
+                  </Checkbox.Content>
+                </Checkbox>
 
-                <div className="flex items-center space-x-2">
-                  <button
+                <div className="flex items-center gap-2">
+                  <Button
                     type="button"
-                    onClick={() => setIsAddingTrigger(false)}
-                    className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg text-xs transition cursor-pointer"
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => setIsAddingTrigger(false)}
                   >
                     Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition cursor-pointer shadow-sm"
-                  >
+                  </Button>
+                  <Button type="submit" size="sm" variant="primary">
                     Save CAN Trigger
-                  </button>
+                  </Button>
                 </div>
               </div>
             </form>
           )}
 
           {/* Active Mapped Triggers Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {canTriggers.map(trig => {
               const byteDisplay = trig.targetByte === 0 ? 'Any Byte' : `Byte D${trig.targetByte}`;
               return (
-                <div 
+                <div
                   key={trig.id}
-                  className={`p-3.5 rounded-xl border transition flex flex-col justify-between ${
-                    trig.enabled 
-                      ? 'bg-slate-950 border-indigo-500/40 shadow-xs' 
-                      : 'bg-slate-950/50 border-slate-800 opacity-60'
+                  className={`flex flex-col justify-between rounded-lg border p-3.5 transition ${
+                    trig.enabled
+                      ? 'border-accent/40 bg-background'
+                      : 'border-border bg-background opacity-60'
                   }`}
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <span className={`w-2 h-2 rounded-full ${trig.enabled ? 'bg-indigo-400 animate-pulse' : 'bg-slate-600'}`} />
-                        <span className="font-bold text-xs text-white">{trig.name}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className={`size-2 rounded-full ${trig.enabled ? 'animate-pulse bg-accent' : 'bg-muted/50'}`} />
+                        <span className="text-xs font-bold text-foreground">{trig.name}</span>
                       </div>
-                      <button
-                        onClick={() => handleToggleTrigger(trig.id)}
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition cursor-pointer ${
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-pressed={trig.enabled}
+                        onPress={() => handleToggleTrigger(trig.id)}
+                        className={`h-5 min-h-0 px-2 text-[10px] font-semibold ${
                           trig.enabled
-                            ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
-                            : 'bg-slate-800 text-slate-400 border-slate-700'
+                            ? 'bg-accent-soft text-accent hover:bg-accent-soft-hover'
+                            : 'bg-default text-muted'
                         }`}
                       >
                         {trig.enabled ? 'ACTIVE' : 'PAUSED'}
-                      </button>
+                      </Button>
                     </div>
 
-                    <div className="flex items-center space-x-2 text-[11px] font-mono">
-                      <span className="px-2 py-0.5 bg-slate-900 border border-slate-800 rounded font-bold text-blue-400">
-                        {trig.canId}
-                      </span>
-                      <span className="px-2 py-0.5 bg-slate-900 border border-slate-800 rounded text-amber-300 font-semibold">
-                        {byteDisplay}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                      <Chip size="sm" variant="secondary">
+                        <Chip.Label className="font-bold text-accent">{trig.canId}</Chip.Label>
+                      </Chip>
+                      <Chip size="sm" variant="soft" color="warning">
+                        <Chip.Label className="font-semibold">{byteDisplay}</Chip.Label>
+                      </Chip>
                       {trig.condition === 'equals' && (
-                        <span className="text-slate-300">
+                        <span className="text-foreground">
                           == {trig.expectedHex}
                         </span>
                       )}
                       {trig.condition === 'mask_set' && (
-                        <span className="text-slate-300">
-                          & {trig.maskHex || '0xFF'} != 0
+                        <span className="text-foreground">
+                          &amp; {trig.maskHex || '0xFF'} != 0
                         </span>
                       )}
                       {trig.condition === 'changed' && (
-                        <span className="text-slate-300">
+                        <span className="text-foreground">
                           on change
                         </span>
                       )}
                       {trig.condition === 'any_message' && (
-                        <span className="text-slate-300">
+                        <span className="text-foreground">
                           any frame
                         </span>
                       )}
                     </div>
 
                     {trig.notes && (
-                      <p className="text-[11px] text-slate-400 italic">
+                      <p className="text-[11px] italic text-muted">
                         {trig.notes}
                       </p>
                     )}
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between">
-                    <button
-                      onClick={() => onSimulateCanTrigger(trig)}
-                      title="Simulate transmitting this CAN message to test trigger"
-                      className="px-2.5 py-1 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 rounded-lg text-[11px] font-medium border border-indigo-500/30 flex items-center space-x-1.5 transition cursor-pointer"
-                    >
-                      <Play className="w-3 h-3 text-indigo-400" />
-                      <span>Simulate Message</span>
-                    </button>
+                  <div className="mt-3 flex items-center justify-between border-t border-separator pt-2.5">
+                    <span title="Simulate transmitting this CAN message to test trigger" className="inline-flex">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onPress={() => onSimulateCanTrigger(trig)}
+                        className="h-6 px-2 text-[11px]"
+                      >
+                        <Play className="size-3 text-accent" />
+                        Simulate Message
+                      </Button>
+                    </span>
 
-                    <button
-                      onClick={() => handleDeleteTrigger(trig.id)}
-                      className="p-1 text-slate-500 hover:text-rose-400 transition cursor-pointer"
-                      title="Delete trigger rule"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <span title="Delete trigger rule" className="inline-flex">
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Delete trigger rule"
+                        onPress={() => handleDeleteTrigger(trig.id)}
+                        className="size-6 min-h-0 min-w-0 text-muted hover:text-danger"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </span>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        </Card>
 
         {/* Main Split Layout: Add Bookmark + Recorded List */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Custom Annotation Form */}
-          <form onSubmit={handleManualAdd} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 h-fit">
-            <h3 className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
-              <Tag className="w-3.5 h-3.5 text-blue-400" />
-              <span>Annotate Physical Event</span>
-            </h3>
+          <form onSubmit={handleManualAdd} className="h-fit">
+            <Card className="space-y-4 p-5">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Tag className="size-3.5 text-accent" />
+                <span>Annotate Physical Event</span>
+              </h3>
 
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Event Title</label>
-              <input
-                type="text"
-                placeholder="e.g. Turn Signal Left Activated"
-                value={newTitle}
-                onChange={e => setNewTitle(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-            </div>
+              <TextField fullWidth value={newTitle} onChange={setNewTitle}>
+                <Label>Event Title</Label>
+                <Input placeholder="e.g. Turn Signal Left Activated" />
+              </TextField>
 
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Observation Notes</label>
-              <textarea
-                placeholder="Physical pedal depressed, steering wheel button pushed, or actuator triggered..."
-                value={newDesc}
-                onChange={e => setNewDesc(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 h-24 resize-none focus:outline-none focus:border-blue-500"
-              />
-            </div>
+              <TextField fullWidth value={newDesc} onChange={setNewDesc}>
+                <Label>Observation Notes</Label>
+                <TextArea
+                  placeholder="Physical pedal depressed, steering wheel button pushed, or actuator triggered..."
+                  className="h-24 resize-none"
+                />
+              </TextField>
 
-            <button
-              type="submit"
-              className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer"
-            >
-              Record Bookmark at +{currentTimestamp.toFixed(2)}s
-            </button>
+              <Button type="submit" variant="primary" className="w-full">
+                Record Bookmark at +{currentTimestamp.toFixed(2)}s
+              </Button>
+            </Card>
           </form>
 
           {/* Bookmarks Timeline & Recorded CAN IDs */}
-          <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-            <div className="flex items-center justify-between mb-4">
+          <Card className="flex flex-col p-5 lg:col-span-2">
+            <div className="mb-4 flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-semibold text-slate-200 flex items-center space-x-2">
+                <h3 className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <span>Recorded Event Timeline</span>
-                  <span className="text-[11px] bg-slate-800 px-2 py-0.5 rounded-full text-blue-400 font-mono">
-                    {bookmarks.length}
-                  </span>
+                  <Chip size="sm" variant="soft" color="accent">
+                    <Chip.Label className="font-mono">{bookmarks.length}</Chip.Label>
+                  </Chip>
                 </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="mt-0.5 text-[11px] text-muted">
                   Select a bookmark to inspect novel CAN IDs that transmitted at the exact moment of physical vehicle action.
                 </p>
               </div>
 
               {bookmarks.length > 0 && (
-                <button
-                  onClick={onClearBookmarks}
-                  className="text-xs text-slate-400 hover:text-rose-400 transition cursor-pointer"
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={onClearBookmarks}
+                  className="text-xs text-muted hover:text-danger"
                 >
                   Clear All
-                </button>
+                </Button>
               )}
             </div>
 
             {bookmarks.length === 0 ? (
-              <div className="text-center py-16 px-4 border border-dashed border-slate-800 rounded-xl bg-slate-950/40">
-                <BookmarkIcon className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                <h4 className="text-sm font-semibold text-slate-300">No event bookmarks recorded yet</h4>
-                <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
-                  Use the <strong className="text-slate-300">[B]</strong> keyboard shortcut, push a mapped steering wheel button, or arm the Auto-Arm detector to record vehicle actions.
+              <div className="rounded-lg border border-dashed border-border bg-background/40 px-4 py-16 text-center">
+                <BookmarkIcon className="mx-auto mb-2 size-8 text-muted" />
+                <h4 className="text-sm font-semibold text-foreground">No event bookmarks recorded yet</h4>
+                <p className="mx-auto mt-1 max-w-md text-xs text-muted">
+                  Use the <strong className="text-foreground">[B]</strong> keyboard shortcut, push a mapped steering wheel button, or arm the Auto-Arm detector to record vehicle actions.
                 </p>
               </div>
             ) : (
-              <div className="space-y-3 overflow-auto max-h-[600px] pr-1">
+              <div className="max-h-[600px] space-y-3 overflow-auto pr-1">
                 {bookmarks.map((bm) => {
                   const isSelected = selectedBookmark?.id === bm.id;
                   const hasNewIds = bm.newIdsDetected && bm.newIdsDetected.length > 0;
+                  const triggerModeColor =
+                    bm.triggerMode === 'CAN-Triggered' ? 'accent'
+                      : bm.triggerMode === 'Shortcut' ? 'warning'
+                        : bm.triggerMode === 'Auto-Armed' ? 'success'
+                          : 'default';
 
                   return (
-                    <div 
+                    <div
                       key={bm.id}
                       onClick={() => setSelectedBookmark(bm)}
-                      className={`bg-slate-950 border rounded-xl p-4 transition cursor-pointer ${
-                        isSelected 
-                          ? 'border-blue-500/60 bg-blue-950/15 ring-1 ring-blue-500/30' 
-                          : 'border-slate-800/80 hover:border-slate-700'
+                      className={`cursor-pointer rounded-lg border p-4 transition ${
+                        isSelected
+                          ? 'border-accent/60 bg-background-secondary ring-1 ring-accent/30'
+                          : 'border-border hover:border-border-secondary'
                       }`}
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="space-y-1.5 flex-1 pr-4">
-                          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                            <span className="px-2 py-0.5 bg-blue-600/20 text-blue-400 border border-blue-500/30 rounded font-mono text-xs font-bold">
-                              +{bm.timestamp.toFixed(3)}s
-                            </span>
-                            <span className="font-bold text-sm text-white">{bm.title}</span>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${
-                              bm.triggerMode === 'CAN-Triggered'
-                                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 flex items-center space-x-1'
-                                : bm.triggerMode === 'Shortcut'
-                                ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
-                                : bm.triggerMode === 'Auto-Armed'
-                                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                                : 'bg-slate-800 text-slate-400 border-slate-700'
-                            }`}>
-                              {bm.triggerMode === 'CAN-Triggered' && <Crosshair className="w-2.5 h-2.5 mr-1 text-indigo-400" />}
-                              <span>{bm.triggerMode}</span>
-                            </span>
-                            <span className="text-[10px] font-mono text-slate-500">±{bm.deltaWindowMs || 500}ms window</span>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 space-y-1.5 pr-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Chip size="sm" variant="soft" color="accent">
+                              <Chip.Label className="font-mono font-bold">+{bm.timestamp.toFixed(3)}s</Chip.Label>
+                            </Chip>
+                            <span className="text-sm font-bold text-foreground">{bm.title}</span>
+                            <Chip size="sm" variant="soft" color={triggerModeColor}>
+                              {bm.triggerMode === 'CAN-Triggered' && <Crosshair className="size-2.5" />}
+                              <Chip.Label>{bm.triggerMode}</Chip.Label>
+                            </Chip>
+                            <span className="font-mono text-[10px] text-muted">±{bm.deltaWindowMs || 500}ms window</span>
                           </div>
 
-                          <p className="text-xs text-slate-300">{bm.description}</p>
+                          <p className="text-xs text-muted">{bm.description}</p>
 
                           {/* CAN Trigger Detail Badge if available */}
                           {bm.triggerMode === 'CAN-Triggered' && bm.matchedByteLabel && (
-                            <div className="bg-indigo-950/20 border border-indigo-500/30 rounded-lg px-2.5 py-1 text-[11px] text-indigo-300 flex items-center space-x-2 font-mono">
-                              <span className="font-bold text-indigo-200">Matched Sync:</span>
+                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1 font-mono text-[11px] text-accent-soft-foreground">
+                              <span className="font-bold text-accent">Matched Sync:</span>
                               <span>{bm.matchedCanId}</span>
-                              <span className="text-amber-300 font-semibold">{bm.matchedByteLabel}</span>
+                              <span className="font-semibold text-warning">{bm.matchedByteLabel}</span>
                               {bm.matchedPayload && (
-                                <span className="text-slate-400">[{bm.matchedPayload}]</span>
+                                <span className="text-muted">[{bm.matchedPayload}]</span>
                               )}
                             </div>
                           )}
 
                           {/* SavvyLens Correlated CAN IDs */}
                           <div className="pt-2">
-                            <div className="text-[11px] font-medium text-slate-400 mb-1 flex items-center justify-between">
-                              <span className="flex items-center space-x-1">
-                                <Zap className="w-3 h-3 text-amber-400" />
+                            <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-medium text-muted">
+                              <span className="flex items-center gap-1">
+                                <Zap className="size-3 text-warning" />
                                 <span>New CAN IDs Recorded At Event:</span>
                               </span>
                               {hasNewIds && (
-                                <span className="text-[10px] text-emerald-400 font-mono">
+                                <span className="font-mono text-[10px] text-success">
                                   {bm.newIdsDetected.length} novel ID(s)
                                 </span>
                               )}
@@ -704,21 +693,22 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
                               <div className="flex flex-wrap gap-1.5">
                                 {bm.newIdsDetected.map(id => (
                                   <button
+                                    type="button"
                                     key={id}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       if (onSelectFilterId) onSelectFilterId(id);
                                     }}
-                                    className="px-2 py-0.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded font-mono text-xs font-bold flex items-center space-x-1 transition cursor-pointer"
+                                    className="flex cursor-pointer items-center gap-1 rounded border border-warning/30 bg-warning-soft px-2 py-0.5 font-mono text-xs font-bold text-warning-soft-foreground transition hover:bg-warning/20"
                                     title="Click to filter Sniffer to this CAN ID"
                                   >
                                     <span>{id}</span>
-                                    <Filter className="w-3 h-3 ml-0.5 text-amber-400" />
+                                    <Filter className="size-3 text-warning" />
                                   </button>
                                 ))}
                               </div>
                             ) : (
-                              <div className="text-[11px] text-slate-500 italic bg-slate-900/60 px-2.5 py-1.5 rounded border border-slate-800/60">
+                              <div className="rounded border border-separator bg-surface px-2.5 py-1.5 text-[11px] italic text-muted">
                                 No newly introduced IDs in ±{bm.deltaWindowMs || 500}ms window. (Existing periodic broadcast IDs were active).
                               </div>
                             )}
@@ -726,14 +716,15 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
                         </div>
 
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onDeleteBookmark(bm.id);
                           }}
-                          className="p-1.5 text-slate-500 hover:text-rose-400 rounded-lg hover:bg-slate-900 transition shrink-0 cursor-pointer"
+                          className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-danger"
                           title="Delete bookmark"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="size-4" />
                         </button>
                       </div>
                     </div>
@@ -741,7 +732,7 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
                 })}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       </div>
     </div>

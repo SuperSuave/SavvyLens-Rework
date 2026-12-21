@@ -9,11 +9,11 @@ import {
   Search,
   RotateCcw,
   HelpCircle,
-  AlertCircle,
   Activity,
   Repeat,
   ShieldOff,
 } from 'lucide-react';
+import { Alert, Button, Checkbox, ListBox, Select } from '@heroui/react';
 import {
   BehaviorFilterConfig,
   BehaviorAnalysisResult,
@@ -41,6 +41,43 @@ interface FilterSidebarPanelProps {
   onClose: () => void;
   onNotify?: (message: string) => void;
 }
+
+const DETECTOR_MODES: { id: DetectorMode; label: string }[] = [
+  { id: 'off', label: 'Off' },
+  { id: 'highlight', label: 'Highlight' },
+  { id: 'show_only', label: 'Show Only' },
+  { id: 'exclude', label: 'Exclude' },
+];
+
+const ModeSelect: React.FC<{ label: string; value: DetectorMode; onChange: (mode: DetectorMode) => void }> = ({
+  label,
+  value,
+  onChange,
+}) => (
+  <Select
+    aria-label={label}
+    className="w-32"
+    value={value}
+    onChange={(key) => {
+      if (key !== null) onChange(String(key) as DetectorMode);
+    }}
+  >
+    <Select.Trigger className="h-7 min-h-7 px-2 text-xs">
+      <Select.Value />
+      <Select.Indicator className="size-3.5" />
+    </Select.Trigger>
+    <Select.Popover>
+      <ListBox>
+        {DETECTOR_MODES.map(opt => (
+          <ListBox.Item key={opt.id} id={opt.id} textValue={opt.label}>
+            {opt.label}
+            <ListBox.ItemIndicator />
+          </ListBox.Item>
+        ))}
+      </ListBox>
+    </Select.Popover>
+  </Select>
+);
 
 export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
   config,
@@ -240,19 +277,22 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
     config.idSelectionMode === 'subset' ||
     config.uncheckedIds.length > 0;
 
+  const inputClass =
+    'w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground placeholder:text-muted focus:border-accent focus:outline-none';
+
   return (
     <aside
       aria-label="Message and Behavior Filters"
-      className="w-[320px] shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col overflow-hidden select-none text-slate-100"
+      className="flex w-[320px] shrink-0 flex-col overflow-hidden border-r border-border bg-surface text-foreground select-none"
     >
       {/* Sidebar Header */}
-      <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
-        <div className="flex items-center space-x-2 min-w-0">
-          <Filter className="w-4 h-4 text-blue-400 shrink-0" />
-          <h2 className="text-sm font-semibold text-white truncate">Filters &amp; Detectors</h2>
+      <div className="flex items-center justify-between gap-2 border-b border-separator px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Filter className="size-4 shrink-0 text-accent" />
+          <h2 className="truncate text-sm font-semibold text-foreground">Filters &amp; Detectors</h2>
         </div>
 
-        <div className="flex items-center space-x-1 shrink-0">
+        <div className="flex shrink-0 items-center gap-1">
           <input
             ref={fileInputRef}
             type="file"
@@ -260,80 +300,87 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
             onChange={handleLoadPresetFile}
             className="hidden"
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title="Load saved filter preset (.flt.json)"
-            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <Upload className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleSavePreset}
-            title="Save current filters & detectors as preset (.flt.json)"
-            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            title="Collapse filter panel"
-            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <span title="Load saved filter preset (.flt.json)" className="inline-flex">
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="Load saved filter preset"
+              onPress={() => fileInputRef.current?.click()}
+            >
+              <Upload className="size-3.5" />
+            </Button>
+          </span>
+          <span title="Save current filters & detectors as preset (.flt.json)" className="inline-flex">
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="Save current filters as preset"
+              onPress={handleSavePreset}
+            >
+              <Download className="size-3.5" />
+            </Button>
+          </span>
+          <span title="Collapse filter panel" className="inline-flex">
+            <Button isIconOnly size="sm" variant="ghost" aria-label="Collapse filter panel" onPress={onClose}>
+              <X className="size-3.5" />
+            </Button>
+          </span>
         </div>
       </div>
 
       {presetError && (
-        <div className="mx-4 mt-3 px-2.5 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-[11px] text-rose-200 flex items-start space-x-1.5">
-          <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-          <span>{presetError}</span>
-        </div>
+        <Alert status="danger" className="mx-4 mt-3">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description className="text-[11px]">{presetError}</Alert.Description>
+          </Alert.Content>
+        </Alert>
       )}
 
       {/* Scrollable Body */}
-      <div className="flex-1 flex flex-col overflow-y-auto divide-y divide-slate-800">
+      <div className="flex flex-1 flex-col divide-y divide-separator overflow-y-auto">
         {/* SECTION 1: Message & Transition Rules */}
-        <section className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">Message &amp; Transition Rules</span>
-            <button
+        <section className="space-y-3 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-foreground">Message &amp; Transition Rules</span>
+            <Button
               type="button"
-              onClick={() => setShowSyntaxHelp(prev => !prev)}
-              className="text-[11px] text-slate-400 hover:text-blue-300 flex items-center space-x-1 transition cursor-pointer"
+              size="sm"
+              variant="ghost"
+              onPress={() => setShowSyntaxHelp(prev => !prev)}
+              className="h-6 min-h-0 gap-1 px-1.5 text-[11px] text-muted"
             >
-              <HelpCircle className="w-3 h-3" />
+              <HelpCircle className="size-3" />
               <span>{showSyntaxHelp ? 'Hide syntax' : 'Syntax'}</span>
-            </button>
+            </Button>
           </div>
 
           {showSyntaxHelp && (
-            <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-300 space-y-1.5 font-mono">
-              <div className="font-sans text-slate-400 text-[10px]">
+            <div className="space-y-1.5 rounded-lg border border-border bg-background p-2.5 font-mono text-[11px] text-foreground">
+              <div className="font-sans text-[10px] text-muted">
                 1-indexed bytes (D1–D64). Separate multiple rules with comma, semicolon, or newline:
               </div>
               <div>
-                <span className="text-blue-300">0x448 D4:40-&gt;00</span>{' '}
-                <span className="font-sans text-slate-500">ID + byte transition</span>
+                <span className="text-accent">0x448 D4:40-&gt;00</span>{' '}
+                <span className="font-sans text-muted">ID + byte transition</span>
               </div>
               <div>
-                <span className="text-blue-300">* -&gt; 00, * -&gt; FF</span>{' '}
-                <span className="font-sans text-slate-500">Any ID/byte changing to 00 or FF</span>
+                <span className="text-accent">* -&gt; 00, * -&gt; FF</span>{' '}
+                <span className="font-sans text-muted">Any ID/byte changing to 00 or FF</span>
               </div>
               <div>
-                <span className="text-blue-300">0x448 D4:40-&gt;00 D5:01</span>{' '}
-                <span className="font-sans text-slate-500">Multi-byte AND</span>
+                <span className="text-accent">0x448 D4:40-&gt;00 D5:01</span>{' '}
+                <span className="font-sans text-muted">Multi-byte AND</span>
               </div>
               <div>
-                <span className="text-blue-300">00 00 ** 12</span>{' '}
-                <span className="font-sans text-slate-500">Hex payload with wildcards</span>
+                <span className="text-accent">00 00 ** 12</span>{' '}
+                <span className="font-sans text-muted">Hex payload with wildcards</span>
               </div>
               <div>
-                <span className="text-blue-300">!FF 00</span>{' '}
-                <span className="font-sans text-slate-500">Quick-exclude prefix</span>
+                <span className="text-accent">!FF 00</span>{' '}
+                <span className="font-sans text-muted">Quick-exclude prefix</span>
               </div>
             </div>
           )}
@@ -346,59 +393,61 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
               rows={3}
               spellCheck={false}
               placeholder="0x448 D4:40->00, *->00, 01 ** 03"
-              className="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 rounded-lg px-2.5 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none resize-y leading-relaxed"
+              className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted focus:border-accent focus:outline-none"
             />
 
             {/* Segmented Mode Control */}
-            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-950 rounded-lg border border-slate-800">
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-background p-1">
               {(['include', 'exclude', 'highlight'] as RuleActionMode[]).map(mode => {
                 const label = mode === 'include' ? 'Include' : mode === 'exclude' ? 'Exclude' : 'Highlight';
                 const active = config.ruleMode === mode;
+                const activeClass =
+                  mode === 'exclude'
+                    ? 'bg-danger-soft text-danger hover:bg-danger-soft-hover'
+                    : mode === 'highlight'
+                      ? 'bg-warning-soft text-warning-soft-foreground hover:bg-warning-soft-hover'
+                      : '';
                 return (
-                  <button
+                  <Button
                     key={mode}
                     type="button"
-                    onClick={() => setRuleMode(mode)}
-                    className={`py-1 px-2 rounded-md text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                      active
-                        ? mode === 'exclude'
-                          ? 'bg-rose-600 text-white'
-                          : mode === 'highlight'
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-blue-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                    size="sm"
+                    variant={active && mode === 'include' ? 'primary' : 'ghost'}
+                    onPress={() => setRuleMode(mode)}
+                    className={`h-7 min-h-0 justify-center whitespace-nowrap px-2 text-xs font-medium ${
+                      active ? activeClass : 'text-muted'
                     }`}
                   >
                     {label}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center space-x-1.5">
-                <button
+              <div className="flex items-center gap-1.5">
+                <Button
                   type="button"
-                  onClick={applyDraftRules}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                    hasDirtyRuleDraft
-                      ? 'bg-blue-600 hover:bg-blue-500 text-white'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
-                  }`}
+                  size="sm"
+                  variant={hasDirtyRuleDraft ? 'primary' : 'secondary'}
+                  onPress={applyDraftRules}
+                  className="h-7 min-h-0 px-3 text-xs font-semibold"
                 >
                   Apply
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  onClick={clearRules}
-                  disabled={!draftRuleText && !config.ruleText}
-                  className="px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 border border-slate-700 transition cursor-pointer"
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={!draftRuleText && !config.ruleText}
+                  onPress={clearRules}
+                  className="h-7 min-h-0 px-2.5 text-xs font-medium"
                 >
                   Clear
-                </button>
+                </Button>
               </div>
 
-              <span className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
+              <span className="truncate font-mono text-[11px] tabular-nums text-muted">
                 {config.ruleText.trim()
                   ? `${analysis.stats.ruleMatches.toLocaleString()} hit${analysis.stats.ruleMatches === 1 ? '' : 's'}${
                       analysis.stats.suppressedFrames > 0
@@ -410,18 +459,20 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
             </div>
 
             {config.ruleMode === 'exclude' && config.ruleText.trim() && (
-              <p className="text-[11px] text-slate-400 leading-snug">
+              <p className="text-[11px] leading-snug text-muted">
                 Known-change notch active: frames hide only when no other unmasked byte changed.
               </p>
             )}
 
             {analysis.parsedRules.errors.length > 0 && (
-              <div className="px-2.5 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-[11px] text-rose-200 space-y-1">
+              <div className="space-y-1.5">
                 {analysis.parsedRules.errors.slice(0, 3).map((err, idx) => (
-                  <div key={idx} className="flex items-start space-x-1.5">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{err}</span>
-                  </div>
+                  <Alert key={idx} status="danger">
+                    <Alert.Indicator />
+                    <Alert.Content>
+                      <Alert.Description className="text-[11px]">{err}</Alert.Description>
+                    </Alert.Content>
+                  </Alert>
                 ))}
               </div>
             )}
@@ -429,10 +480,10 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
         </section>
 
         {/* SECTION 2: Behavior Detectors */}
-        <section className="p-4 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">Behavior Detectors</span>
-            <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+        <section className="space-y-3.5 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-foreground">Behavior Detectors</span>
+            <span className="font-mono text-[11px] tabular-nums text-muted">
               {analysis.stats.cadenceShifts} Δt · {analysis.stats.repeatBursts} burst
             </span>
           </div>
@@ -440,32 +491,27 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
           {/* Cadence Shift Detector */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-xs text-slate-300 flex items-center space-x-1.5 font-medium">
-                <Activity className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <label className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <Activity className="size-3.5 shrink-0 text-accent" />
                 <span>Cadence Shift (Δt)</span>
               </label>
-              <select
+              <ModeSelect
+                label="Cadence shift mode"
                 value={config.cadence.mode}
-                onChange={e =>
+                onChange={mode =>
                   onChangeConfig({
                     ...config,
-                    cadence: { ...config.cadence, mode: e.target.value as DetectorMode },
+                    cadence: { ...config.cadence, mode },
                   })
                 }
-                className="bg-slate-950 border border-slate-700 text-xs text-white rounded-md px-2 py-1 focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                <option value="off">Off</option>
-                <option value="highlight">Highlight</option>
-                <option value="show_only">Show Only</option>
-                <option value="exclude">Exclude</option>
-              </select>
+              />
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-              <div className="flex items-center space-x-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+              <div className="flex items-center gap-1.5">
                 <span>Tolerance</span>
-                <div className="flex items-center bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 font-mono tabular-nums text-slate-200">
-                  <span className="text-slate-500 mr-0.5">±</span>
+                <div className="flex items-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono tabular-nums text-foreground">
+                  <span className="mr-0.5 text-muted">±</span>
                   <input
                     type="number"
                     min={5}
@@ -483,57 +529,54 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
                     }
                     className="w-9 bg-transparent text-right focus:outline-none"
                   />
-                  <span className="text-slate-500 ml-0.5">%</span>
+                  <span className="ml-0.5 text-muted">%</span>
                 </div>
               </div>
 
               {config.cadence.mode === 'show_only' && (
-                <label className="flex items-center space-x-1.5 cursor-pointer text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={config.cadence.includeContext}
-                    onChange={e =>
-                      onChangeConfig({
-                        ...config,
-                        cadence: { ...config.cadence, includeContext: e.target.checked },
-                      })
-                    }
-                    className="rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-blue-500"
-                  />
-                  <span>±1 ctx</span>
-                </label>
+                <Checkbox
+                  isSelected={config.cadence.includeContext}
+                  onChange={checked =>
+                    onChangeConfig({
+                      ...config,
+                      cadence: { ...config.cadence, includeContext: checked },
+                    })
+                  }
+                >
+                  <Checkbox.Content>
+                    <Checkbox.Control className="size-3.5">
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
+                    <span className="text-[11px] text-foreground">±1 ctx</span>
+                  </Checkbox.Content>
+                </Checkbox>
               )}
             </div>
           </div>
 
           {/* Repeat Burst Detector (E-GMP 3x) */}
-          <div className="space-y-2 pt-2 border-t border-slate-800/70">
+          <div className="space-y-2 border-t border-separator pt-2">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-xs text-slate-300 flex items-center space-x-1.5 font-medium">
-                <Repeat className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <label className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <Repeat className="size-3.5 shrink-0 text-accent" />
                 <span>Repeat Burst (E-GMP)</span>
               </label>
-              <select
+              <ModeSelect
+                label="Repeat burst mode"
                 value={config.burst.mode}
-                onChange={e =>
+                onChange={mode =>
                   onChangeConfig({
                     ...config,
-                    burst: { ...config.burst, mode: e.target.value as DetectorMode },
+                    burst: { ...config.burst, mode },
                   })
                 }
-                className="bg-slate-950 border border-slate-700 text-xs text-white rounded-md px-2 py-1 focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                <option value="off">Off</option>
-                <option value="highlight">Highlight</option>
-                <option value="show_only">Show Only</option>
-                <option value="exclude">Exclude</option>
-              </select>
+              />
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-              <div className="flex items-center space-x-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+              <div className="flex items-center gap-1.5">
                 <span>Count</span>
-                <div className="flex items-center space-x-1 font-mono tabular-nums text-slate-200">
+                <div className="flex items-center gap-1 font-mono tabular-nums text-foreground">
                   <input
                     type="number"
                     min={2}
@@ -550,10 +593,10 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
                         },
                       });
                     }}
-                    className="w-10 bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-blue-500"
+                    className="w-10 rounded border border-border bg-background px-1.5 py-0.5 text-center focus:border-accent focus:outline-none"
                     title="Minimum consecutive repeated command frames"
                   />
-                  <span className="text-slate-500">–</span>
+                  <span className="text-muted">–</span>
                   <input
                     type="number"
                     min={config.burst.minRepeats}
@@ -569,59 +612,63 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
                         burst: { ...config.burst, maxRepeats: nextMax },
                       });
                     }}
-                    className="w-10 bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-blue-500"
+                    className="w-10 rounded border border-border bg-background px-1.5 py-0.5 text-center focus:border-accent focus:outline-none"
                     title="Maximum consecutive repeated command frames (set equal to Min for exact 3x)"
                   />
-                  <span className="text-slate-500">×</span>
+                  <span className="text-muted">×</span>
                 </div>
               </div>
 
               {config.burst.mode === 'show_only' && (
-                <label className="flex items-center space-x-1.5 cursor-pointer text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={config.burst.includeContext}
-                    onChange={e =>
-                      onChangeConfig({
-                        ...config,
-                        burst: { ...config.burst, includeContext: e.target.checked },
-                      })
-                    }
-                    className="rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-blue-500"
-                  />
-                  <span>±1 ctx</span>
-                </label>
+                <Checkbox
+                  isSelected={config.burst.includeContext}
+                  onChange={checked =>
+                    onChangeConfig({
+                      ...config,
+                      burst: { ...config.burst, includeContext: checked },
+                    })
+                  }
+                >
+                  <Checkbox.Content>
+                    <Checkbox.Control className="size-3.5">
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
+                    <span className="text-[11px] text-foreground">±1 ctx</span>
+                  </Checkbox.Content>
+                </Checkbox>
               )}
             </div>
           </div>
 
           {/* Rolling Counter / CRC Auto-Masking */}
-          <div className="space-y-2 pt-2 border-t border-slate-800/70">
-            <label className="flex items-start space-x-2 cursor-pointer text-xs text-slate-200">
-              <input
-                type="checkbox"
-                checked={config.autoIgnoreCounters}
-                onChange={e =>
-                  onChangeConfig({
-                    ...config,
-                    autoIgnoreCounters: e.target.checked,
-                  })
-                }
-                className="mt-0.5 rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-blue-500"
-              />
-              <span className="leading-snug">
-                Auto-ignore rolling counters / CRC
-                <span className="block text-[11px] text-slate-400 font-mono tabular-nums">
-                  {config.autoIgnoreCounters
-                    ? `${analysis.stats.autoMaskedIdCount} ID${analysis.stats.autoMaskedIdCount === 1 ? '' : 's'} with >80% churn bytes masked`
-                    : 'Raw byte comparison'}
+          <div className="space-y-2 border-t border-separator pt-2">
+            <Checkbox
+              isSelected={config.autoIgnoreCounters}
+              onChange={checked =>
+                onChangeConfig({
+                  ...config,
+                  autoIgnoreCounters: checked,
+                })
+              }
+            >
+              <Checkbox.Content className="items-start">
+                <Checkbox.Control className="mt-0.5 size-3.5 shrink-0">
+                  <Checkbox.Indicator />
+                </Checkbox.Control>
+                <span className="text-xs leading-snug text-foreground">
+                  Auto-ignore rolling counters / CRC
+                  <span className="block font-mono text-[11px] tabular-nums text-muted">
+                    {config.autoIgnoreCounters
+                      ? `${analysis.stats.autoMaskedIdCount} ID${analysis.stats.autoMaskedIdCount === 1 ? '' : 's'} with >80% churn bytes masked`
+                      : 'Raw byte comparison'}
+                  </span>
                 </span>
-              </span>
-            </label>
+              </Checkbox.Content>
+            </Checkbox>
 
             <div className="space-y-1">
-              <label className="text-[11px] text-slate-400 flex items-center space-x-1">
-                <ShieldOff className="w-3 h-3 text-slate-500" />
+              <label className="flex items-center gap-1 text-[11px] text-muted">
+                <ShieldOff className="size-3 text-muted" />
                 <span>Manual byte mask override</span>
               </label>
               <input
@@ -635,76 +682,90 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
                 }
                 spellCheck={false}
                 placeholder="e.g. D1, D2 or 0x448:D1,D2"
-                className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-md px-2 py-1 text-xs font-mono text-white placeholder-slate-500 focus:outline-none"
+                className={inputClass}
               />
               {analysis.manualMaskErrors.length > 0 && (
-                <p className="text-[11px] text-rose-300">{analysis.manualMaskErrors[0]}</p>
+                <p className="text-[11px] text-danger">{analysis.manualMaskErrors[0]}</p>
               )}
             </div>
           </div>
         </section>
 
         {/* SECTION 3: CAN ID Checklist & Filter to Search */}
-        <section className="p-4 flex-1 flex flex-col min-h-[220px] space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">CAN ID Filter</span>
-            <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+        <section className="flex min-h-[220px] flex-1 flex-col space-y-2.5 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-foreground">CAN ID Filter</span>
+            <span className="font-mono text-[11px] tabular-nums text-muted">
               {checkedCount} / {discoveredIds.length} active
             </span>
           </div>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2 pointer-events-none" />
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-muted" />
             <textarea
               value={idSearchText}
               onChange={e => setIdSearchText(e.target.value)}
               rows={2}
               spellCheck={false}
               placeholder="Search IDs or names (multi-line supported)..."
-              className="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 rounded-lg pl-8 pr-7 py-1.5 text-xs font-mono text-white placeholder-slate-500 focus:outline-none resize-none leading-snug"
+              className="w-full resize-none rounded-lg border border-border bg-background py-1.5 pl-8 pr-8 font-mono text-xs leading-snug text-foreground placeholder:text-muted focus:border-accent focus:outline-none"
             />
             {idSearchText && (
-              <button
-                type="button"
-                onClick={() => setIdSearchText('')}
-                className="absolute right-2 top-2 text-slate-500 hover:text-white cursor-pointer"
-                title="Clear ID search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <span title="Clear ID search" className="absolute right-1 top-1 inline-flex">
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Clear ID search"
+                  onPress={() => setIdSearchText('')}
+                  className="size-6 min-h-0"
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </span>
             )}
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
+            <Button
               type="button"
-              onClick={handleSelectAllIds}
-              className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer whitespace-nowrap"
+              size="sm"
+              variant="secondary"
+              onPress={handleSelectAllIds}
+              className="h-7 min-h-0 whitespace-nowrap px-2 text-[11px] font-medium"
             >
               All
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              onClick={handleSelectNoneIds}
-              className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer whitespace-nowrap"
+              size="sm"
+              variant="secondary"
+              onPress={handleSelectNoneIds}
+              className="h-7 min-h-0 whitespace-nowrap px-2 text-[11px] font-medium"
             >
               None
-            </button>
-            <button
-              type="button"
-              onClick={handleFilterToSearch}
-              disabled={!idSearchText.trim() || visibleChecklistIds.length === 0}
+            </Button>
+            <span
               title="Check all IDs matching the search box above and uncheck all others"
-              className="flex-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-600/20 hover:bg-blue-600/35 disabled:opacity-40 text-blue-300 border border-blue-500/40 transition cursor-pointer whitespace-nowrap truncate"
+              className="inline-flex flex-1"
             >
-              Filter to Search ({visibleChecklistIds.length})
-            </button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                isDisabled={!idSearchText.trim() || visibleChecklistIds.length === 0}
+                onPress={handleFilterToSearch}
+                className="h-7 min-h-0 w-full justify-start truncate border-accent/40 bg-accent-soft px-2.5 text-[11px] font-semibold whitespace-nowrap text-accent hover:bg-accent-soft-hover"
+              >
+                Filter to Search ({visibleChecklistIds.length})
+              </Button>
+            </span>
           </div>
 
           {/* Checklist Rows */}
-          <div className="flex-1 overflow-y-auto border border-slate-800 rounded-lg bg-slate-950/70 divide-y divide-slate-900 min-h-[140px] max-h-[300px]">
+          <div className="max-h-[300px] min-h-[140px] flex-1 divide-y divide-separator overflow-y-auto rounded-lg border border-border bg-background/70">
             {visibleChecklistIds.length === 0 ? (
-              <div className="p-4 text-center text-xs text-slate-500">
+              <div className="p-4 text-center text-xs text-muted">
                 No CAN IDs match search.
               </div>
             ) : (
@@ -716,36 +777,36 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
                     key={item.idKey}
                     type="button"
                     onClick={() => handleToggleId(item.idKey)}
-                    className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left transition cursor-pointer ${
-                      checked ? 'hover:bg-slate-900/90 text-slate-200' : 'opacity-50 hover:opacity-80 text-slate-500'
+                    className={`flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left transition ${
+                      checked ? 'text-foreground hover:bg-surface-secondary' : 'text-muted opacity-50 hover:opacity-80'
                     }`}
                   >
-                    <div className="flex items-center space-x-2 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
                       {checked ? (
-                        <CheckSquare className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                        <CheckSquare className="size-3.5 shrink-0 text-accent" />
                       ) : (
-                        <Square className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                        <Square className="size-3.5 shrink-0 text-muted/60" />
                       )}
-                      <span className="font-mono tabular-nums text-xs font-semibold text-blue-300 shrink-0">
+                      <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-accent">
                         {item.displayId}
                       </span>
                       {item.name && (
-                        <span className="text-[11px] text-slate-400 truncate">{item.name}</span>
+                        <span className="truncate text-[11px] text-muted">{item.name}</span>
                       )}
                     </div>
 
-                    <div className="flex items-center space-x-1.5 shrink-0 font-mono tabular-nums text-[10px]">
+                    <div className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums">
                       {summary && summary.cadenceShiftCount > 0 && (
-                        <span className="text-cyan-400 font-semibold" title={`${summary.cadenceShiftCount} cadence shift event(s)`}>
+                        <span className="font-semibold text-accent" title={`${summary.cadenceShiftCount} cadence shift event(s)`}>
                           Δt
                         </span>
                       )}
                       {summary && summary.repeatBurstCount > 0 && (
-                        <span className="text-indigo-400 font-semibold" title={`${summary.repeatBurstCount} repeat burst(s)`}>
+                        <span className="font-semibold text-warning" title={`${summary.repeatBurstCount} repeat burst(s)`}>
                           {config.burst.minRepeats}×
                         </span>
                       )}
-                      <span className="text-slate-500">{item.count.toLocaleString()}</span>
+                      <span className="text-muted">{item.count.toLocaleString()}</span>
                     </div>
                   </button>
                 );
@@ -757,18 +818,20 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
 
       {/* Footer Reset Action */}
       {hasAnyActiveFilter && (
-        <div className="px-4 py-2.5 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between">
-          <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+        <div className="flex items-center justify-between border-t border-separator bg-background/60 px-4 py-2.5">
+          <span className="font-mono text-[11px] tabular-nums text-muted">
             {analysis.stats.visibleFrames.toLocaleString()} / {analysis.stats.totalFrames.toLocaleString()} shown
           </span>
-          <button
+          <Button
             type="button"
-            onClick={handleResetAll}
-            className="text-xs font-medium text-slate-300 hover:text-white flex items-center space-x-1 transition cursor-pointer"
+            size="sm"
+            variant="ghost"
+            onPress={handleResetAll}
+            className="h-7 min-h-0 gap-1 px-2 text-xs font-medium"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="size-3" />
             <span>Reset All</span>
-          </button>
+          </Button>
         </div>
       )}
     </aside>

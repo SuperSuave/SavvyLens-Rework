@@ -1,9 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  Play, Pause, RotateCcw, Film, Clock, Search, Layers, Zap,
-  ArrowRight, Shield, Sparkles, Filter, Sliders, ChevronRight,
-  GitMerge, CheckCircle, AlertTriangle, Eye, ArrowDownRight, Compass
+import {
+  Film, Zap, Sliders, Sparkles, Shield, GitMerge, Compass
 } from 'lucide-react';
+import { Button, Card, Chip, Input } from '@heroui/react';
 import { CANFrame, OfflineBaselineAnalysisResult } from '../types';
 import { analyzeEventWindowAgainstBaseline, describeBitDifference } from '../utils/baselineAnalysis';
 import { ValueCorrelationModal } from './ValueCorrelationModal';
@@ -129,237 +128,247 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-950 text-slate-100 overflow-y-auto select-none font-sans">
-      <div className="w-full max-w-7xl mx-auto p-6 space-y-6">
-        
+    <div className="flex flex-1 select-none flex-col overflow-y-auto bg-background font-sans text-foreground">
+      <div className="mx-auto w-full max-w-7xl space-y-6 p-6">
+
         {/* Header Banner */}
-        <div className="flex flex-wrap items-center justify-between pb-4 border-b border-slate-800 gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-              <Film className="w-5 h-5 text-blue-400" />
+            <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+              <Film className="size-5 text-accent" />
               <span>CAN Log Playback & Offline Baseline Analyzer</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="mt-0.5 text-xs text-muted">
               Isolate unknown button pulses (00 ➔ 40 ➔ 00), persistent state shifts, and command-to-state echoes using relative or time-range baselines
             </p>
           </div>
 
-          <div className="flex items-center space-x-2 bg-slate-900 border border-slate-800 p-1.5 rounded-xl">
-            <span className="text-xs text-slate-400 font-medium px-2">Baseline Setup:</span>
-            <button
-              onClick={() => setBaselineMode('relative')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
-                baselineMode === 'relative' 
-                  ? 'bg-blue-600 text-white shadow-xs' 
-                  : 'text-slate-400 hover:text-white'
-              }`}
+          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-surface p-1.5">
+            <span className="px-2 text-xs font-medium text-muted">Baseline Setup:</span>
+            <Button
+              size="sm"
+              variant={baselineMode === 'relative' ? 'primary' : 'ghost'}
+              aria-pressed={baselineMode === 'relative'}
+              onPress={() => setBaselineMode('relative')}
             >
               Relative to Selected Message
-            </button>
-            <button
-              onClick={() => setBaselineMode('range')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
-                baselineMode === 'range' 
-                  ? 'bg-blue-600 text-white shadow-xs' 
-                  : 'text-slate-400 hover:text-white'
-              }`}
+            </Button>
+            <Button
+              size="sm"
+              variant={baselineMode === 'range' ? 'primary' : 'ghost'}
+              aria-pressed={baselineMode === 'range'}
+              onPress={() => setBaselineMode('range')}
             >
               Explicit Time Range
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* Baseline & Event Window Configuration Panel */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-800/80">
-            <div className="flex items-center space-x-2">
-              <Compass className="w-4 h-4 text-amber-400" />
-              <span className="text-xs font-bold text-white uppercase tracking-wider">
+        <Card className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-3">
+            <div className="flex items-center gap-2">
+              <Compass className="size-4 text-warning" />
+              <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                 {baselineMode === 'relative' ? 'Relative Message-Centric Baseline' : 'Explicit Time-Bracket Baseline'}
               </span>
             </div>
 
             {/* Quick Presets for Relative Mode */}
             {baselineMode === 'relative' ? (
-              <div className="flex items-center space-x-4 text-xs font-mono">
-                <div className="flex items-center space-x-2">
-                  <span className="text-slate-400">Baseline Prior Window:</span>
+              <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-muted">Baseline Prior Window:</span>
                   {[1.0, 2.0, 3.0, 5.0, 10.0].map((sec) => (
-                    <button
+                    <Button
                       key={sec}
-                      onClick={() => setRelativePriorSec(sec)}
-                      className={`px-2 py-1 rounded font-bold transition ${
-                        relativePriorSec === sec 
-                          ? 'bg-blue-600 text-white' 
-                          : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                      }`}
+                      size="sm"
+                      variant={relativePriorSec === sec ? 'primary' : 'secondary'}
+                      aria-pressed={relativePriorSec === sec}
+                      onPress={() => setRelativePriorSec(sec)}
+                      className="h-7 min-h-0 px-2 font-mono text-xs font-bold"
                     >
                       {sec}s
-                    </button>
+                    </Button>
                   ))}
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  <span className="text-slate-400">Event Window:</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-muted">Event Window:</span>
                   {[1.0, 2.0, 5.0].map((sec) => (
-                    <button
+                    <Button
                       key={sec}
-                      onClick={() => setRelativeEventSec(sec)}
-                      className={`px-2 py-1 rounded font-bold transition ${
-                        relativeEventSec === sec 
-                          ? 'bg-amber-600 text-white' 
-                          : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                      }`}
+                      size="sm"
+                      variant={relativeEventSec === sec ? 'primary' : 'secondary'}
+                      aria-pressed={relativeEventSec === sec}
+                      onPress={() => setRelativeEventSec(sec)}
+                      className="h-7 min-h-0 px-2 font-mono text-xs font-bold"
                     >
                       +{sec}s
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
             ) : (
-              <div className="flex items-center space-x-4 text-xs font-mono">
-                <div className="flex items-center space-x-2">
-                  <span className="text-slate-400">Baseline Range:</span>
-                  <input
+              <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted">Baseline Range:</span>
+                  <Input
+                    aria-label="Baseline range start"
                     type="number"
                     step="0.5"
-                    value={rangeBaseStart}
+                    value={String(rangeBaseStart)}
                     onChange={e => setRangeBaseStart(Number(e.target.value))}
-                    className="w-16 bg-slate-950 border border-slate-800 px-2 py-1 rounded text-white text-center"
+                    className="h-8 min-h-8 w-20 px-2 text-center font-mono text-xs"
                   />
-                  <span>to</span>
-                  <input
+                  <span className="text-muted">to</span>
+                  <Input
+                    aria-label="Baseline range end"
                     type="number"
                     step="0.5"
-                    value={rangeBaseEnd}
+                    value={String(rangeBaseEnd)}
                     onChange={e => setRangeBaseEnd(Number(e.target.value))}
-                    className="w-16 bg-slate-950 border border-slate-800 px-2 py-1 rounded text-white text-center"
+                    className="h-8 min-h-8 w-20 px-2 text-center font-mono text-xs"
                   />
-                  <span>s</span>
+                  <span className="text-muted">s</span>
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  <span className="text-slate-400">Event Range:</span>
-                  <input
+                <div className="flex items-center gap-2">
+                  <span className="text-muted">Event Range:</span>
+                  <Input
+                    aria-label="Event range start"
                     type="number"
                     step="0.5"
-                    value={rangeEventStart}
+                    value={String(rangeEventStart)}
                     onChange={e => setRangeEventStart(Number(e.target.value))}
-                    className="w-16 bg-slate-950 border border-slate-800 px-2 py-1 rounded text-white text-center"
+                    className="h-8 min-h-8 w-20 px-2 text-center font-mono text-xs"
                   />
-                  <span>to</span>
-                  <input
+                  <span className="text-muted">to</span>
+                  <Input
+                    aria-label="Event range end"
                     type="number"
                     step="0.5"
-                    value={rangeEventEnd}
+                    value={String(rangeEventEnd)}
                     onChange={e => setRangeEventEnd(Number(e.target.value))}
-                    className="w-16 bg-slate-950 border border-slate-800 px-2 py-1 rounded text-white text-center"
+                    className="h-8 min-h-8 w-20 px-2 text-center font-mono text-xs"
                   />
-                  <span>s</span>
+                  <span className="text-muted">s</span>
                 </div>
               </div>
             )}
           </div>
 
           {/* Active Ranges Visual Status */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs font-mono">
-            <div className="bg-slate-950 p-3 rounded-xl border border-blue-900/40">
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold text-blue-400">Baseline Window</span>
-              <span className="text-sm font-bold text-white">
+          <div className="grid grid-cols-1 gap-4 font-mono text-xs md:grid-cols-4">
+            <div className="rounded-lg border border-accent/40 bg-background p-3">
+              <span className="block text-[10px] font-semibold uppercase text-accent">Baseline Window</span>
+              <span className="text-sm font-bold text-foreground">
                 +{analysis.baselineRange.startTime.toFixed(3)}s ➔ +{analysis.baselineRange.endTime.toFixed(3)}s
               </span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
+              <span className="mt-0.5 block text-[11px] text-muted">
                 {analysis.baselineRange.frameCount} frames sampled
               </span>
             </div>
 
-            <div className="bg-slate-950 p-3 rounded-xl border border-amber-900/40">
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold text-amber-400">Event Target Window</span>
-              <span className="text-sm font-bold text-white">
+            <div className="rounded-lg border border-warning/30 bg-background p-3">
+              <span className="block text-[10px] font-semibold uppercase text-warning">Event Target Window</span>
+              <span className="text-sm font-bold text-foreground">
                 +{analysis.eventRange.startTime.toFixed(3)}s ➔ +{analysis.eventRange.endTime.toFixed(3)}s
               </span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
+              <span className="mt-0.5 block text-[11px] text-muted">
                 {analysis.eventRange.frameCount} event frames inspected
               </span>
             </div>
 
-            <div className="bg-slate-950 p-3 rounded-xl border border-emerald-900/40">
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold text-emerald-400">Pulses & Transitions</span>
-              <span className="text-base font-bold text-emerald-400">
+            <div className="rounded-lg border border-success/30 bg-background p-3">
+              <span className="block text-[10px] font-semibold uppercase text-success">Pulses & Transitions</span>
+              <span className="text-base font-bold text-success">
                 {analysis.pulses.length} Pulses | {analysis.stateShifts.length} Shifts
               </span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
+              <span className="mt-0.5 block text-[11px] text-muted">
                 Transient 00 ➔ 40 ➔ 00 isolated
               </span>
             </div>
 
-            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold text-slate-400">Masked Alive Counters</span>
-              <span className="text-base font-bold text-slate-300">
+            <div className="rounded-lg border border-border bg-background p-3">
+              <span className="block text-[10px] font-semibold uppercase text-muted">Masked Alive Counters</span>
+              <span className="text-base font-bold text-foreground">
                 {analysis.maskedCounterBytes.length} bytes masked
               </span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
+              <span className="mt-0.5 block text-[11px] text-muted">
                 0-15 cycling nibbles ignored
               </span>
             </div>
           </div>
-        </div>
+        </Card>
 
         {/* Differential Results & Pulses Inspector */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+        <Card className="overflow-hidden">
           {/* Tabs */}
-          <div className="px-5 pt-4 border-b border-slate-800 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <button
-                onClick={() => setActiveAnalysisTab('pulses')}
-                className={`px-4 py-2 rounded-t-xl text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator px-5 pt-4">
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={activeAnalysisTab === 'pulses'}
+                onPress={() => setActiveAnalysisTab('pulses')}
+                className={`gap-2 rounded-b-none border-b-2 ${
                   activeAnalysisTab === 'pulses'
-                    ? 'border-amber-500 text-amber-300 bg-slate-950/60'
-                    : 'border-transparent text-slate-400 hover:text-white'
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-transparent text-muted'
                 }`}
               >
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
+                <Zap className="size-3.5" />
                 <span>Momentary Button Pulses ({analysis.pulses.length})</span>
-              </button>
+              </Button>
 
-              <button
-                onClick={() => setActiveAnalysisTab('shifts')}
-                className={`px-4 py-2 rounded-t-xl text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={activeAnalysisTab === 'shifts'}
+                onPress={() => setActiveAnalysisTab('shifts')}
+                className={`gap-2 rounded-b-none border-b-2 ${
                   activeAnalysisTab === 'shifts'
-                    ? 'border-indigo-500 text-indigo-300 bg-slate-950/60'
-                    : 'border-transparent text-slate-400 hover:text-white'
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-transparent text-muted'
                 }`}
               >
-                <Sliders className="w-3.5 h-3.5 text-indigo-400" />
+                <Sliders className="size-3.5" />
                 <span>Persistent State Shifts ({analysis.stateShifts.length})</span>
-              </button>
+              </Button>
 
-              <button
-                onClick={() => setActiveAnalysisTab('new_ids')}
-                className={`px-4 py-2 rounded-t-xl text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={activeAnalysisTab === 'new_ids'}
+                onPress={() => setActiveAnalysisTab('new_ids')}
+                className={`gap-2 rounded-b-none border-b-2 ${
                   activeAnalysisTab === 'new_ids'
-                    ? 'border-blue-500 text-blue-300 bg-slate-950/60'
-                    : 'border-transparent text-slate-400 hover:text-white'
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-transparent text-muted'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+                <Sparkles className="size-3.5" />
                 <span>New Event IDs ({analysis.newEventIds.length})</span>
-              </button>
+              </Button>
 
-              <button
-                onClick={() => setActiveAnalysisTab('masked_counters')}
-                className={`px-4 py-2 rounded-t-xl text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={activeAnalysisTab === 'masked_counters'}
+                onPress={() => setActiveAnalysisTab('masked_counters')}
+                className={`gap-2 rounded-b-none border-b-2 ${
                   activeAnalysisTab === 'masked_counters'
-                    ? 'border-slate-500 text-slate-200 bg-slate-950/60'
-                    : 'border-transparent text-slate-400 hover:text-white'
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-transparent text-muted'
                 }`}
               >
-                <Shield className="w-3.5 h-3.5 text-slate-400" />
+                <Shield className="size-3.5" />
                 <span>Masked Noise / Counters ({analysis.maskedCounterBytes.length})</span>
-              </button>
+              </Button>
             </div>
 
-            <span className="text-[11px] text-slate-500 font-mono">
+            <span className="pb-3 font-mono text-[11px] text-muted">
               E-GMP Bit-Level Edge & Pulse Extraction
             </span>
           </div>
@@ -369,9 +378,9 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
             {activeAnalysisTab === 'pulses' && (
               <div className="space-y-3">
                 {analysis.pulses.length === 0 ? (
-                  <div className="text-center py-12 bg-slate-950/40 rounded-xl border border-slate-800 text-slate-400">
-                    <p className="text-sm font-semibold">No momentary pulses detected in this event window.</p>
-                    <p className="text-xs text-slate-500 mt-1">
+                  <div className="rounded-lg border border-border bg-surface-secondary/40 py-12 text-center text-muted">
+                    <p className="text-sm font-semibold text-foreground">No momentary pulses detected in this event window.</p>
+                    <p className="mt-1 text-xs text-muted">
                       Try widening the event window or clicking on another log message where the button was pressed.
                     </p>
                   </div>
@@ -385,51 +394,53 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
                     return (
                       <div
                         key={idx}
-                        className="p-4 bg-slate-950/70 border border-slate-800 hover:border-amber-500/50 rounded-xl transition flex flex-wrap items-center justify-between gap-4 font-mono text-xs"
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface-secondary/70 p-4 font-mono text-xs transition hover:border-accent/50"
                       >
-                        <div className="flex items-center space-x-4">
-                          <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-400 text-center min-w-[70px]">
-                            <span className="text-[10px] block text-slate-400 font-sans font-semibold">CAN ID</span>
-                            <span className="font-bold text-sm">{pulse.canId}</span>
+                        <div className="flex items-center gap-4">
+                          <div className="min-w-[70px] rounded-lg border border-accent/30 bg-accent-soft p-2.5 text-center text-accent">
+                            <span className="block font-sans text-[10px] font-semibold text-muted">CAN ID</span>
+                            <span className="text-sm font-bold">{pulse.canId}</span>
                           </div>
 
                           <div>
-                            <div className="flex items-center space-x-2">
-                              <span className="font-bold text-white text-sm">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-foreground">
                                 Byte D{pulse.byteIndex + 1} Spiked & Returned
                               </span>
-                              <span className="px-2 py-0.5 bg-amber-950/60 border border-amber-700/40 rounded text-amber-300 font-bold text-[10px]">
-                                {bitDetail}
-                              </span>
+                              <Chip size="sm" variant="soft" color="warning">
+                                <Chip.Label className="font-mono font-bold">{bitDetail}</Chip.Label>
+                              </Chip>
                             </div>
 
-                            <div className="flex items-center space-x-3 text-slate-400 mt-1">
-                              <span className="text-slate-300">
-                                Pulse: <strong className="text-slate-400">0x{hexBase}</strong> ➔ <strong className="text-amber-300 text-sm font-bold">0x{hexPeak}</strong> ➔ <strong className="text-slate-400">0x{hexRet}</strong>
+                            <div className="mt-1 flex flex-wrap items-center gap-3 text-muted">
+                              <span>
+                                Pulse: <strong className="text-muted">0x{hexBase}</strong> ➔ <strong className="text-sm font-bold text-warning">0x{hexPeak}</strong> ➔ <strong className="text-muted">0x{hexRet}</strong>
                               </span>
                               <span>•</span>
-                              <span>Duration: <strong className="text-white">{pulse.durationMs} ms</strong></span>
+                              <span>Duration: <strong className="text-foreground">{pulse.durationMs} ms</strong></span>
                               <span>•</span>
-                              <span>Time: <strong className="text-slate-300">+{pulse.timestamp.toFixed(3)}s</strong> (Frame #{pulse.frameIndex})</span>
+                              <span>Time: <strong className="text-foreground">+{pulse.timestamp.toFixed(3)}s</strong> (Frame #{pulse.frameIndex})</span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center space-x-2">
-                          <button
-                            onClick={() => setSelectedLogIndex(pulse.frameIndex)}
-                            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition"
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onPress={() => setSelectedLogIndex(pulse.frameIndex)}
                           >
                             Jump to Frame
-                          </button>
+                          </Button>
 
-                          <button
-                            onClick={() => openCorrelatorForPulse(pulse)}
-                            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition"
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onPress={() => openCorrelatorForPulse(pulse)}
                           >
-                            <GitMerge className="w-3.5 h-3.5" />
+                            <GitMerge className="size-3.5" />
                             <span>Find Value Echoes</span>
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     );
@@ -441,35 +452,36 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
             {activeAnalysisTab === 'shifts' && (
               <div className="space-y-3">
                 {analysis.stateShifts.length === 0 ? (
-                  <div className="text-center py-12 bg-slate-950/40 rounded-xl border border-slate-800 text-slate-400">
-                    <p className="text-sm font-semibold">No persistent state shifts detected in this window.</p>
+                  <div className="rounded-lg border border-border bg-surface-secondary/40 py-12 text-center text-muted">
+                    <p className="text-sm font-semibold text-foreground">No persistent state shifts detected in this window.</p>
                   </div>
                 ) : (
                   analysis.stateShifts.map((shift, idx) => (
                     <div
                       key={idx}
-                      className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl flex items-center justify-between text-xs font-mono"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-secondary/70 p-4 font-mono text-xs"
                     >
-                      <div className="flex items-center space-x-4">
-                        <div className="p-2 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-indigo-400 font-bold">
+                      <div className="flex items-center gap-4">
+                        <div className="rounded-lg border border-accent/30 bg-accent-soft p-2 font-bold text-accent">
                           {shift.canId}
                         </div>
                         <div>
-                          <div className="font-bold text-white text-sm">
+                          <div className="text-sm font-bold text-foreground">
                             Byte D{shift.byteIndex + 1} Shifted to New Steady State
                           </div>
-                          <div className="text-slate-400 mt-1">
+                          <div className="mt-1 text-muted">
                             Transition: 0x{shift.fromValue.toString(16).toUpperCase().padStart(2, '0')} ➔ 0x{shift.toValue.toString(16).toUpperCase().padStart(2, '0')} at +{shift.firstTransitionTime.toFixed(3)}s
                           </div>
                         </div>
                       </div>
 
-                      <button
-                        onClick={() => setSelectedLogIndex(shift.frameIndex)}
-                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold"
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onPress={() => setSelectedLogIndex(shift.frameIndex)}
                       >
                         Inspect Transition
-                      </button>
+                      </Button>
                     </div>
                   ))
                 )}
@@ -479,19 +491,19 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
             {activeAnalysisTab === 'new_ids' && (
               <div className="space-y-3">
                 {analysis.newEventIds.length === 0 ? (
-                  <div className="text-center py-12 bg-slate-950/40 rounded-xl border border-slate-800 text-slate-400">
-                    <p className="text-sm font-semibold">No new CAN IDs appeared during the event window.</p>
-                    <p className="text-xs text-slate-500 mt-1">All messages were already broadcasting in steady-state baseline.</p>
+                  <div className="rounded-lg border border-border bg-surface-secondary/40 py-12 text-center text-muted">
+                    <p className="text-sm font-semibold text-foreground">No new CAN IDs appeared during the event window.</p>
+                    <p className="mt-1 text-xs text-muted">All messages were already broadcasting in steady-state baseline.</p>
                   </div>
                 ) : (
                   analysis.newEventIds.map((item, idx) => (
-                    <div key={idx} className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl flex items-center justify-between text-xs font-mono">
-                      <div className="flex items-center space-x-3">
-                        <span className="font-bold text-blue-400 text-sm">{item.canId}</span>
-                        <span className="text-slate-300 font-sans">{item.name || 'Event Message'}</span>
-                        <span className="text-slate-500">First seen at +{item.firstSeenTime.toFixed(3)}s</span>
+                    <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-secondary/70 p-4 font-mono text-xs">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="text-sm font-bold text-accent">{item.canId}</span>
+                        <span className="font-sans text-foreground">{item.name || 'Event Message'}</span>
+                        <span className="text-muted">First seen at +{item.firstSeenTime.toFixed(3)}s</span>
                       </div>
-                      <span className="text-slate-400 font-semibold">{item.count} frames</span>
+                      <span className="font-semibold text-muted">{item.count} frames</span>
                     </div>
                   ))
                 )}
@@ -501,15 +513,15 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
             {activeAnalysisTab === 'masked_counters' && (
               <div className="space-y-3">
                 {analysis.maskedCounterBytes.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400 text-xs">
+                  <div className="py-8 text-center text-xs text-muted">
                     No rolling counters or high-jitter bytes flagged in baseline.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3 text-xs font-mono">
+                  <div className="grid grid-cols-2 gap-3 font-mono text-xs">
                     {analysis.maskedCounterBytes.map((m, idx) => (
-                      <div key={idx} className="p-3 bg-slate-950/50 border border-slate-800 rounded-lg flex items-center justify-between">
-                        <span className="text-blue-400 font-bold">{m.canId} D{m.byteIndex + 1}</span>
-                        <span className="text-slate-400 text-[11px]">{m.pattern}</span>
+                      <div key={idx} className="flex items-center justify-between rounded-lg border border-border bg-surface-secondary/50 p-3">
+                        <span className="font-bold text-accent">{m.canId} D{m.byteIndex + 1}</span>
+                        <span className="text-[11px] text-muted">{m.pattern}</span>
                       </div>
                     ))}
                   </div>
@@ -517,32 +529,33 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
               </div>
             )}
           </div>
-        </div>
+        </Card>
 
         {/* Replay Scrubber & Log Table */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
-          <div className="flex items-center justify-between">
+        <Card className="space-y-6 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Playback Timeline</span>
-              <div className="text-xl font-mono font-bold text-white">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted">Playback Timeline</span>
+              <div className="font-mono text-xl font-bold text-foreground">
                 +{currentFrame?.timestamp?.toFixed(3) || '0.000'}s / +{totalLogTime.toFixed(3)}s
-                <span className="text-xs text-slate-400 font-normal ml-3">
+                <span className="ml-3 text-xs font-normal text-muted">
                   (Frame #{currentFrameIdx + 1} of {frames.length})
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-1.5">
               {[0.2, 0.5, 1, 2, 5].map(spd => (
-                <button
+                <Button
                   key={spd}
-                  onClick={() => setPlaybackSpeed(spd)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
-                    playbackSpeed === spd ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-950 text-slate-400 border border-slate-800 hover:text-white'
-                  }`}
+                  size="sm"
+                  variant={playbackSpeed === spd ? 'primary' : 'secondary'}
+                  aria-pressed={playbackSpeed === spd}
+                  onPress={() => setPlaybackSpeed(spd)}
+                  className="h-7 min-h-0 px-2.5 font-mono text-xs font-bold"
                 >
                   {spd}x
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -558,9 +571,9 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
                 setCurrentFrameIdx(idx);
                 setSelectedLogIndex(idx);
               }}
-              className="w-full accent-blue-600 bg-slate-950 h-2 rounded-lg cursor-pointer"
+              className="h-2 w-full cursor-pointer accent-accent"
             />
-            <div className="flex justify-between text-[11px] font-mono text-slate-500">
+            <div className="flex justify-between font-mono text-[11px] text-muted">
               <span>0.000s</span>
               <span>+{(totalLogTime / 2).toFixed(3)}s</span>
               <span>+{totalLogTime.toFixed(3)}s</span>
@@ -568,26 +581,26 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
           </div>
 
           {/* Interactive Frame Browser Table */}
-          <div className="border border-slate-800 rounded-xl overflow-hidden">
-            <div className="bg-slate-950 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs text-slate-400">
-              <span className="font-semibold text-slate-300">Recorded Frame Stream (Click any frame to set as Baseline Event Center)</span>
+          <div className="overflow-hidden rounded-lg border border-border">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-secondary px-4 py-2.5 text-xs text-muted">
+              <span className="font-semibold text-foreground">Recorded Frame Stream (Click any frame to set as Baseline Event Center)</span>
               <span>Showing {frames.length} frames</span>
             </div>
 
             <div className="max-h-64 overflow-y-auto font-mono text-xs">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-900/95 text-slate-400 sticky top-0 border-b border-slate-800">
+              <table className="w-full border-collapse text-left">
+                <thead className="sticky top-0 border-b border-border bg-surface-secondary text-muted">
                   <tr>
-                    <th className="py-2 px-3">#</th>
-                    <th className="py-2 px-3">Time</th>
-                    <th className="py-2 px-3">CAN ID</th>
-                    <th className="py-2 px-3">Name</th>
-                    <th className="py-2 px-3">DLC</th>
-                    <th className="py-2 px-3">Data Bytes</th>
-                    <th className="py-2 px-3 text-right">Action</th>
+                    <th className="px-3 py-2">#</th>
+                    <th className="px-3 py-2">Time</th>
+                    <th className="px-3 py-2">CAN ID</th>
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">DLC</th>
+                    <th className="px-3 py-2">Data Bytes</th>
+                    <th className="px-3 py-2 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-900">
+                <tbody className="divide-y divide-separator">
                   {frames.slice(0, 100).map((f, idx) => {
                     const isSelected = selectedLogIndex === idx;
                     return (
@@ -595,30 +608,30 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
                         key={idx}
                         onClick={() => setSelectedLogIndex(idx)}
                         className={`cursor-pointer transition ${
-                          isSelected ? 'bg-blue-600/20 text-white font-bold' : 'hover:bg-slate-800/40 text-slate-300'
+                          isSelected ? 'bg-accent-soft font-bold text-foreground' : 'text-muted hover:bg-surface-secondary/60'
                         }`}
                       >
-                        <td className="py-1.5 px-3 text-slate-500">#{idx + 1}</td>
-                        <td className="py-1.5 px-3 text-slate-400">+{f.timestamp.toFixed(4)}s</td>
-                        <td className="py-1.5 px-3 text-blue-400 font-bold">{f.id}</td>
-                        <td className="py-1.5 px-3 font-sans text-slate-200">{f.name || 'CAN_FRAME'}</td>
-                        <td className="py-1.5 px-3 text-slate-400">{f.dlc}</td>
-                        <td className="py-1.5 px-3">
+                        <td className="px-3 py-1.5 text-muted">#{idx + 1}</td>
+                        <td className="px-3 py-1.5 text-muted">+{f.timestamp.toFixed(4)}s</td>
+                        <td className="px-3 py-1.5 font-bold text-accent">{f.id}</td>
+                        <td className="px-3 py-1.5 font-sans text-foreground">{f.name || 'CAN_FRAME'}</td>
+                        <td className="px-3 py-1.5 text-muted">{f.dlc}</td>
+                        <td className="px-3 py-1.5">
                           <div className="flex space-x-1 font-mono">
                             {f.data.map((b, bIdx) => (
-                              <span key={bIdx} className="px-1 bg-slate-950/80 rounded border border-slate-800 text-[11px]">
+                              <span key={bIdx} className="rounded border border-border bg-surface px-1 text-[11px] text-foreground">
                                 {b.toString(16).toUpperCase().padStart(2, '0')}
                               </span>
                             ))}
                           </div>
                         </td>
-                        <td className="py-1.5 px-3 text-right">
+                        <td className="px-3 py-1.5 text-right">
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedLogIndex(idx);
                             }}
-                            className="px-2 py-0.5 bg-blue-600/30 hover:bg-blue-600 text-blue-300 hover:text-white rounded text-[10px] font-sans"
+                            className="rounded bg-accent-soft px-2 py-0.5 font-sans text-[10px] font-semibold text-accent transition hover:bg-accent hover:text-accent-foreground"
                           >
                             Set as Event Center
                           </button>
@@ -630,7 +643,7 @@ export const PlaybackView: React.FC<PlaybackViewProps> = ({ frames }) => {
               </table>
             </div>
           </div>
-        </div>
+        </Card>
 
       </div>
 

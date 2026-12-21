@@ -1,65 +1,64 @@
 import React, { useState } from 'react';
-import { Network, ArrowRightLeft, ShieldCheck, Plus } from 'lucide-react';
+import { Network, ArrowRightLeft, Plus } from 'lucide-react';
+import { Button, Card, Chip } from '@heroui/react';
 
 export const CanBridgeView: React.FC = () => {
   const [bridgeRules, setBridgeRules] = useState<any[]>([]);
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-950 text-slate-100 p-6 overflow-y-auto">
-      <div className="max-w-6xl mx-auto w-full space-y-6">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+    <div className="flex flex-1 flex-col overflow-y-auto bg-background p-6 text-foreground">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-              <Network className="w-5 h-5 text-blue-400" />
+            <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+              <Network className="size-5 text-accent" />
               <span>CAN Bridge & Gateway Firewall Router</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">Route, filter, and bridge CAN frames between virtual and hardware bus interfaces with zero-copy packet forwarding</p>
+            <p className="mt-0.5 text-xs text-muted">Route, filter, and bridge CAN frames between virtual and hardware bus interfaces with zero-copy packet forwarding</p>
           </div>
 
-          <button className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center space-x-2 transition shadow-sm">
-            <Plus className="w-4 h-4" />
-            <span>Add Routing Rule</span>
-          </button>
+          <Button size="sm" variant="primary">
+            <Plus className="size-4" />
+            Add Routing Rule
+          </Button>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-          <h3 className="text-xs font-semibold text-slate-300 mb-3">Active Bridge Routing Table</h3>
+        <Card className="flex flex-col p-5">
+          <h3 className="mb-3 text-sm font-bold text-foreground">Active Bridge Routing Table</h3>
 
           <div className="overflow-auto">
             <table className="w-full text-left font-mono text-xs">
-              <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+              <thead className="border-b border-border bg-background text-muted">
                 <tr>
-                  <th className="py-2.5 px-3">Source Bus</th>
-                  <th className="py-2.5 px-3 text-center">Direction</th>
-                  <th className="py-2.5 px-3">Destination Bus</th>
-                  <th className="py-2.5 px-3">ID Filter / Range</th>
-                  <th className="py-2.5 px-3">Action</th>
-                  <th className="py-2.5 px-3 text-right">Status</th>
+                  <th className="px-3 py-2.5">Source Bus</th>
+                  <th className="px-3 py-2.5 text-center">Direction</th>
+                  <th className="px-3 py-2.5">Destination Bus</th>
+                  <th className="px-3 py-2.5">ID Filter / Range</th>
+                  <th className="px-3 py-2.5">Action</th>
+                  <th className="px-3 py-2.5 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-separator">
                 {bridgeRules.map(rule => (
-                  <tr key={rule.id} className="hover:bg-slate-950/40">
-                    <td className="py-2.5 px-3 font-bold text-blue-400">{rule.sourceBus}</td>
-                    <td className="py-2.5 px-3 text-center text-slate-500">
-                      <ArrowRightLeft className="w-4 h-4 inline" />
+                  <tr key={rule.id} className="hover:bg-background/40">
+                    <td className="px-3 py-2.5 font-bold text-accent">{rule.sourceBus}</td>
+                    <td className="px-3 py-2.5 text-center text-muted">
+                      <ArrowRightLeft className="inline size-4" />
                     </td>
-                    <td className="py-2.5 px-3 font-bold text-emerald-400">{rule.destBus}</td>
-                    <td className="py-2.5 px-3 text-slate-200">{rule.filterId}</td>
-                    <td className="py-2.5 px-3 text-slate-300 font-sans">{rule.action}</td>
-                    <td className="py-2.5 px-3 text-right">
-                      <span className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold ${
-                        rule.active ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
-                      }`}>
-                        {rule.active ? 'Active' : 'Disabled'}
-                      </span>
+                    <td className="px-3 py-2.5 font-bold text-success">{rule.destBus}</td>
+                    <td className="px-3 py-2.5 text-foreground">{rule.filterId}</td>
+                    <td className="px-3 py-2.5 font-sans text-foreground">{rule.action}</td>
+                    <td className="px-3 py-2.5 text-right">
+                      <Chip size="sm" variant="soft" color={rule.active ? 'success' : 'default'}>
+                        <Chip.Label>{rule.active ? 'Active' : 'Disabled'}</Chip.Label>
+                      </Chip>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

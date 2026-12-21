@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Zap, Play, Square, ShieldAlert } from 'lucide-react';
+import { Alert, Button, Card, Input, Label, ListBox, Select, Switch, TextField } from '@heroui/react';
 import { lengthToDlc } from '../utils/canFd';
 
 const FUZZ_PAYLOAD_SIZES = [8, 12, 16, 20, 24, 32, 48, 64] as const;
@@ -73,166 +74,171 @@ export const FuzzingView: React.FC = () => {
   const activeBitCount = bitGrid.filter(Boolean).length;
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-950 text-slate-100 p-6 overflow-y-auto">
-      <div className="max-w-6xl mx-auto w-full space-y-6">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+    <div className="flex flex-1 flex-col overflow-y-auto bg-background p-6 text-foreground">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-              <Zap className="w-5 h-5 text-amber-400" />
+            <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+              <Zap className="size-5 text-accent" />
               <span>CAN & CAN FD Bus Fuzzing & Bit Sweeper</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="mt-0.5 text-xs text-muted">
               Shotgun fuzzing and bit-sweep analysis across Classic CAN (64-bit) or CAN FD (up to 512-bit / 64-byte) payloads
             </p>
           </div>
 
-          <button
-            onClick={() => setIsFuzzing(!isFuzzing)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-2 transition shadow-sm cursor-pointer ${
-              isFuzzing ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse' : 'bg-amber-600 hover:bg-amber-500 text-white'
-            }`}
+          <Button
+            variant={isFuzzing ? 'danger' : 'primary'}
+            size="sm"
+            onPress={() => setIsFuzzing(!isFuzzing)}
           >
-            {isFuzzing ? <Square className="w-4 h-4 fill-white" /> : <Play className="w-4 h-4 fill-white" />}
-            <span>{isFuzzing ? 'STOP FUZZING (SAFETY)' : 'Start Fuzzing'}</span>
-          </button>
+            {isFuzzing ? <Square className="size-4" /> : <Play className="size-4" />}
+            {isFuzzing ? 'STOP FUZZING (SAFETY)' : 'Start Fuzzing'}
+          </Button>
         </div>
 
-        <div className="bg-rose-950/30 border border-rose-900/50 p-4 rounded-2xl flex items-center space-x-3 text-xs text-rose-300">
-          <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
-          <div>
-            <span className="font-bold">Safety Warning:</span> Fuzzing can transmit unintended commands to vehicle ECUs. Ensure the vehicle is on a lift or in a safe stationary state before starting transmission.
-          </div>
-        </div>
+        <Alert status="danger">
+          <Alert.Indicator>
+            <ShieldAlert className="size-4" />
+          </Alert.Indicator>
+          <Alert.Content>
+            <Alert.Title>Safety Warning</Alert.Title>
+            <Alert.Description>
+              Fuzzing can transmit unintended commands to vehicle ECUs. Ensure the vehicle is on a lift or in a safe stationary state before starting transmission.
+            </Alert.Description>
+          </Alert.Content>
+        </Alert>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-semibold text-slate-300">Fuzzing Parameters</h3>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <Card className="space-y-4 p-5">
+            <h3 className="text-sm font-bold text-foreground">Fuzzing Parameters</h3>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Start ID</label>
-                <input
-                  type="text"
-                  value={startId}
-                  onChange={e => setStartId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">End ID</label>
-                <input
-                  type="text"
-                  value={endId}
-                  onChange={e => setEndId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
-                />
-              </div>
+              <TextField fullWidth value={startId} onChange={setStartId}>
+                <Label>Start ID</Label>
+                <Input className="font-mono" />
+              </TextField>
+              <TextField fullWidth value={endId} onChange={setEndId}>
+                <Label>End ID</Label>
+                <Input className="font-mono" />
+              </TextField>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Delay (ms)</label>
-                <input
-                  type="number"
-                  value={delayMs}
-                  onChange={e => setDelayMs(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Burst Rate</label>
-                <input
-                  type="number"
-                  value={burstRate}
-                  onChange={e => setBurstRate(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
-                />
-              </div>
+              <TextField
+                fullWidth
+                type="number"
+                value={String(delayMs)}
+                onChange={(v) => setDelayMs(Number(v))}
+              >
+                <Label>Delay (ms)</Label>
+                <Input className="font-mono" />
+              </TextField>
+              <TextField
+                fullWidth
+                type="number"
+                value={String(burstRate)}
+                onChange={(v) => setBurstRate(Number(v))}
+              >
+                <Label>Burst Rate</Label>
+                <Input className="font-mono" />
+              </TextField>
             </div>
 
             {/* CAN FD Payload Configuration */}
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="flex items-center space-x-2 text-xs cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={canFdMode}
-                    onChange={e => handleToggleCanFd(e.target.checked)}
-                    className="rounded border-slate-700 bg-slate-900 text-cyan-500 focus:ring-0"
-                  />
-                  <span className={`font-semibold ${canFdMode ? 'text-cyan-300' : 'text-slate-300'}`}>
-                    CAN FD Frames
-                  </span>
-                </label>
+            <div className="space-y-3 rounded-lg border border-border bg-background p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Switch size="sm" isSelected={canFdMode} onChange={handleToggleCanFd}>
+                  <Switch.Content>
+                    <Switch.Control>
+                      <Switch.Thumb />
+                    </Switch.Control>
+                    <Label>CAN FD Frames</Label>
+                  </Switch.Content>
+                </Switch>
 
-                <label className="flex items-center space-x-1.5 text-xs cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={brsEnabled}
-                    onChange={e => {
-                      setBrsEnabled(e.target.checked);
-                      if (e.target.checked) setCanFdMode(true);
-                    }}
-                    className="rounded border-slate-700 bg-slate-900 text-amber-500 focus:ring-0"
-                  />
-                  <span className={brsEnabled ? 'text-amber-300 font-semibold' : 'text-slate-400'}>BRS</span>
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Payload Size (Bytes / Bits)</label>
-                <select
-                  aria-label="Payload Size (Bytes / Bits)"
-                  value={payloadBytes}
-                  onChange={e => handlePayloadSizeChange(Number(e.target.value))}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                <Switch
+                  size="sm"
+                  isSelected={brsEnabled}
+                  onChange={(checked) => {
+                    setBrsEnabled(checked);
+                    if (checked) setCanFdMode(true);
+                  }}
                 >
-                  {FUZZ_PAYLOAD_SIZES.map(sz => (
-                    <option key={sz} value={sz}>
-                      {sz} Bytes ({sz * 8} bits){sz > 8 ? ` — FD DLC ${lengthToDlc(sz)}` : ' — Classic'}
-                    </option>
-                  ))}
-                </select>
+                  <Switch.Content>
+                    <Switch.Control>
+                      <Switch.Thumb />
+                    </Switch.Control>
+                    <Label>BRS</Label>
+                  </Switch.Content>
+                </Switch>
               </div>
+
+              <Select
+                className="w-full"
+                value={String(payloadBytes)}
+                onChange={(key) => {
+                  if (key !== null) handlePayloadSizeChange(Number(key));
+                }}
+              >
+                <Label>Payload Size (Bytes / Bits)</Label>
+                <Select.Trigger className="font-mono">
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {FUZZ_PAYLOAD_SIZES.map(sz => {
+                      const label = `${sz} Bytes (${sz * 8} bits)${sz > 8 ? ` — FD DLC ${lengthToDlc(sz)}` : ' — Classic'}`;
+                      return (
+                        <ListBox.Item key={sz} id={String(sz)} textValue={label}>
+                          {label}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      );
+                    })}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
             </div>
 
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs space-y-1">
-              <span className="text-slate-400 block">Transmission Counter</span>
-              <span className="text-lg font-mono font-bold text-amber-400">{fuzzCount.toLocaleString()} frames</span>
-              <span className="text-[11px] font-mono text-slate-500 block">
+            <div className="space-y-1 rounded-lg border border-border bg-background p-3 text-xs">
+              <span className="block text-muted">Transmission Counter</span>
+              <span className="block font-mono text-lg font-bold text-accent">{fuzzCount.toLocaleString()} frames</span>
+              <span className="block font-mono text-[11px] text-muted">
                 Mode: {canFdMode ? `CAN FD${brsEnabled ? ' + BRS' : ''}` : 'Classic CAN'} • {payloadBytes}B ({totalBits}b)
               </span>
             </div>
-          </div>
+          </Card>
 
-          <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col space-y-4">
+          <Card className="flex flex-col space-y-4 p-5 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-300">
+              <h3 className="text-sm font-bold text-foreground">
                 {payloadBytes}×8 Bit Fuzzing Matrix (Bytes D1–D{payloadBytes} • {totalBits} Bits)
               </h3>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-muted">
                 Click bit cells or byte labels to toggle sweep mask (Green = Fuzzed)
               </span>
             </div>
 
-            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 max-h-[440px] overflow-y-auto space-y-1.5">
+            <div className="max-h-[440px] space-y-1.5 overflow-y-auto rounded-lg border border-border bg-background p-3">
               {Array.from({ length: payloadBytes }, (_, byteIdx) => {
                 const startBit = byteIdx * 8;
                 return (
-                  <div key={byteIdx} className="flex items-center space-x-2">
+                  <div key={byteIdx} className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => toggleByteRow(byteIdx)}
                       title={`Toggle all 8 bits in Byte D${byteIdx + 1}`}
-                      className={`w-12 py-1.5 rounded-lg font-mono text-[11px] font-bold border transition shrink-0 cursor-pointer ${
+                      className={`w-12 shrink-0 cursor-pointer rounded-md border py-1.5 font-mono text-[11px] font-bold transition ${
                         byteIdx >= 8
-                          ? 'bg-cyan-950/30 text-cyan-300 border-cyan-500/30 hover:bg-cyan-900/40'
-                          : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-600'
+                          ? 'border-accent/30 bg-accent-soft text-accent hover:bg-accent-soft-hover'
+                          : 'border-border bg-surface text-foreground hover:border-border-secondary'
                       }`}
                     >
                       D{byteIdx + 1}
                     </button>
-                    <div className="grid grid-cols-8 gap-1.5 flex-1">
+                    <div className="grid flex-1 grid-cols-8 gap-1.5">
                       {Array.from({ length: 8 }, (_, bitOffset) => {
                         const bitIndex = startBit + bitOffset;
                         const active = bitGrid[bitIndex];
@@ -242,10 +248,10 @@ export const FuzzingView: React.FC = () => {
                             type="button"
                             onClick={() => toggleBit(bitIndex)}
                             title={`Byte D${byteIdx + 1}, Bit ${bitIndex}`}
-                            className={`h-8 rounded-lg font-mono text-[11px] font-bold transition flex items-center justify-center cursor-pointer ${
+                            className={`flex h-8 cursor-pointer items-center justify-center rounded-md border font-mono text-[11px] font-bold transition ${
                               active
-                                ? 'bg-emerald-600 text-white shadow-sm border border-emerald-400'
-                                : 'bg-slate-900 text-slate-500 border border-slate-800 hover:border-slate-700 hover:text-slate-300'
+                                ? 'border-success bg-success text-success-foreground'
+                                : 'border-border bg-surface text-muted hover:border-border-secondary hover:text-foreground'
                             }`}
                           >
                             {bitIndex}
@@ -258,26 +264,28 @@ export const FuzzingView: React.FC = () => {
               })}
             </div>
 
-            <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-              <span className="font-mono">Active Bits: <strong className="text-emerald-400">{activeBitCount}</strong> / {totalBits}</span>
-              <div className="flex items-center space-x-3">
-                <button
-                  type="button"
-                  onClick={() => setBitGrid(Array(totalBits).fill(true))}
-                  className="text-blue-400 hover:text-blue-300 underline text-xs cursor-pointer"
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted">
+              <span className="font-mono">Active Bits: <strong className="text-success">{activeBitCount}</strong> / {totalBits}</span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-auto min-h-0 px-1.5 py-0 text-xs text-accent"
+                  onPress={() => setBitGrid(Array(totalBits).fill(true))}
                 >
                   Select All Bits
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBitGrid(Array(totalBits).fill(false))}
-                  className="text-slate-400 hover:text-white underline text-xs cursor-pointer"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-auto min-h-0 px-1.5 py-0 text-xs text-muted"
+                  onPress={() => setBitGrid(Array(totalBits).fill(false))}
                 >
                   Clear All Bits
-                </button>
+                </Button>
               </div>
             </div>
-          </div>
+          </Card>
         </div>
       </div>
     </div>

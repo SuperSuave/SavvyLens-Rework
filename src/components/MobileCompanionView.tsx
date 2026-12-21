@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { 
-  Wifi, Radio, Bookmark as BookmarkIcon, Sliders, Play, Pause, 
-  Trash2, Send, Plus, CheckCircle, AlertCircle, RefreshCw, Layers, Search, Eye, Sparkles, Terminal, Smartphone
+import {
+  Wifi, Radio, Bookmark as BookmarkIcon, Sliders, Play, Pause,
+  Trash2, Send, Plus, Search, Eye, Smartphone
 } from 'lucide-react';
+import { Button, Card, Chip, Input, Label, TextField } from '@heroui/react';
 import { CANFrame, ConnectionConfig, DBCMessage, Bookmark, CANMessageTrigger } from '../types';
 
 interface MobileCompanionViewProps {
@@ -40,7 +41,7 @@ export function MobileCompanionView({
   const [selectedFrame, setSelectedFrame] = useState<CANFrame | null>(null);
   const [snifferViewMode, setSnifferViewMode] = useState<'grouped' | 'stream'>('grouped');
   const [filterQuery, setFilterQuery] = useState('');
-  
+
   // Quick Sender State
   const [txId, setTxId] = useState('0x123');
   const [txBytes, setTxBytes] = useState('00 01 02 03 04 05 06 07');
@@ -63,8 +64,8 @@ export function MobileCompanionView({
   });
   const groupedFrames = Array.from(groupedFramesMap.values());
 
-  const filteredStream = frames.filter(f => 
-    f.id.toLowerCase().includes(filterQuery.toLowerCase()) || 
+  const filteredStream = frames.filter(f =>
+    f.id.toLowerCase().includes(filterQuery.toLowerCase()) ||
     (f.name && f.name.toLowerCase().includes(filterQuery.toLowerCase())) ||
     f.data.some(b => b.toString(16).includes(filterQuery.toLowerCase()))
   ).slice(-100).reverse(); // Most recent 100
@@ -88,88 +89,112 @@ export function MobileCompanionView({
     }
   };
 
+  const mobileTabs: { id: typeof mobileTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'sniffer', label: 'Sniffer', icon: Radio },
+    { id: 'inspector', label: 'Inspector', icon: Eye },
+    { id: 'bookmarks', label: 'Bookmarks', icon: BookmarkIcon },
+    { id: 'sender', label: 'Sender', icon: Send },
+    { id: 'settings', label: 'Settings', icon: Sliders },
+  ];
+
   return (
-    <div className="flex flex-col h-full bg-slate-950 text-slate-100 pb-20 select-none">
+    <div className="flex h-full flex-col bg-background pb-20 text-foreground select-none">
       {/* Mobile Header Bar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
+      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-4 py-3">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white text-sm shadow-md">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-accent text-sm font-bold text-accent-foreground shadow-surface">
             SL
           </div>
           <div>
-            <h1 className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
-              SavvyLens Mobile <span className="text-[10px] bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded border border-indigo-500/30">Companion</span>
+            <h1 className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-foreground">
+              SavvyLens Mobile
+              <Chip size="sm" variant="soft" color="accent">
+                <Chip.Label className="text-[10px]">Companion</Chip.Label>
+              </Chip>
             </h1>
-            <p className="text-[10px] text-slate-400">
+            <p className="text-[10px] text-muted">
               {connections.find(c => c.status === 'Connected')?.name || 'Disconnected'} • {frames.length} frames
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveTab('sniffer')}
-            className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold border border-rose-500 flex items-center gap-1.5 transition shadow cursor-pointer"
-            title="Exit Mobile Companion and Return to Desktop View"
+          <span title="Exit Mobile Companion and Return to Desktop View" className="inline-flex">
+            <Button
+              size="sm"
+              variant="danger"
+              onPress={() => setActiveTab('sniffer')}
+              aria-label="Exit Mobile Companion and Return to Desktop View"
+            >
+              <Smartphone className="size-3.5" />
+              <span className="hidden sm:inline">Exit Mobile View</span>
+            </Button>
+          </span>
+          <span
+            title={isCapturing ? 'Pause capture' : 'Resume capture'}
+            className="inline-flex"
           >
-            <Smartphone className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Exit Mobile View</span>
-          </button>
-          <button
-            onClick={() => setIsCapturing(!isCapturing)}
-            className={`p-2 rounded-lg text-xs font-medium flex items-center gap-1 transition-all ${
-              isCapturing 
-                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' 
-                : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-            }`}
-          >
-            {isCapturing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-          </button>
-          <button
-            onClick={handleClearFrames}
-            className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 transition"
-            title="Clear Buffer"
-          >
-            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-          </button>
+            <Button
+              isIconOnly
+              size="sm"
+              variant={isCapturing ? 'secondary' : 'primary'}
+              aria-label={isCapturing ? 'Pause capture' : 'Resume capture'}
+              onPress={() => setIsCapturing(!isCapturing)}
+            >
+              {isCapturing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+            </Button>
+          </span>
+          <span title="Clear Buffer" className="inline-flex">
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="Clear Buffer"
+              onPress={handleClearFrames}
+            >
+              <Trash2 className="size-3.5 text-danger" />
+            </Button>
+          </span>
         </div>
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        
+      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+
         {/* TAB 1: SNIFFER / TRACE STREAM */}
         {mobileTab === 'sniffer' && (
           <div className="space-y-3">
             {/* Search & Mode Bar */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
+                <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted" />
+                <Input
+                  aria-label="Filter ID, name or byte"
                   type="text"
                   placeholder="Filter ID, name or byte..."
                   value={filterQuery}
                   onChange={(e) => setFilterQuery(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  fullWidth
+                  className="pl-9 text-xs"
                 />
               </div>
-              <div className="flex bg-slate-900 rounded-xl border border-slate-800 p-0.5">
-                <button
-                  onClick={() => setSnifferViewMode('grouped')}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-medium transition ${
-                    snifferViewMode === 'grouped' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400'
-                  }`}
+              <div className="flex gap-0.5 rounded-lg border border-border bg-surface p-0.5">
+                <Button
+                  size="sm"
+                  variant={snifferViewMode === 'grouped' ? 'primary' : 'ghost'}
+                  onPress={() => setSnifferViewMode('grouped')}
+                  className="h-7 px-3 text-[11px] font-medium"
                 >
                   Grouped
-                </button>
-                <button
-                  onClick={() => setSnifferViewMode('stream')}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-medium transition ${
-                    snifferViewMode === 'stream' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400'
-                  }`}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={snifferViewMode === 'stream' ? 'primary' : 'ghost'}
+                  onPress={() => setSnifferViewMode('stream')}
+                  className="h-7 px-3 text-[11px] font-medium"
                 >
                   Stream
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -182,34 +207,38 @@ export function MobileCompanionView({
                     <div
                       key={f.id}
                       onClick={() => { setSelectedFrame(f); setMobileTab('inspector'); }}
-                      className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-3 active:scale-[0.99] transition shadow-sm hover:border-slate-700"
+                      className="cursor-pointer rounded-lg border border-border bg-surface p-3 shadow-surface transition hover:border-border-secondary active:scale-[0.99]"
                     >
-                      <div className="flex items-center justify-between mb-1.5">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-indigo-400 text-sm bg-indigo-950/50 px-2 py-0.5 rounded border border-indigo-800/40">
+                          <span className="rounded border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-sm font-bold text-accent">
                             {f.id}
                           </span>
-                          <span className="text-xs font-medium text-slate-200 truncate max-w-[130px]">
+                          <span className="max-w-[130px] truncate text-xs font-medium text-foreground">
                             {f.name || 'Unknown Signal'}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full font-mono">
-                          {item.count} msgs
-                        </div>
+                        <Chip size="sm" variant="secondary">
+                          <Chip.Label className="font-mono text-[10px]">{item.count} msgs</Chip.Label>
+                        </Chip>
                       </div>
 
-                      <div className="flex items-center justify-between font-mono text-xs bg-slate-950/60 p-2 rounded-lg border border-slate-800/50">
+                      <div className="flex items-center justify-between rounded-md border border-separator bg-background p-2 font-mono text-xs">
                         <div className="flex gap-1.5 overflow-x-auto">
                           {f.data.map((b, idx) => (
-                            <span 
-                              key={idx} 
-                              className={`px-1 py-0.5 rounded text-[11px] ${f.changedBytes?.[idx] ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30' : 'text-slate-300'}`}
+                            <span
+                              key={idx}
+                              className={`rounded px-1 py-0.5 text-[11px] ${
+                                f.changedBytes?.[idx]
+                                  ? 'border border-warning/30 bg-warning-soft font-bold text-warning-soft-foreground'
+                                  : 'text-foreground'
+                              }`}
                             >
                               {b.toString(16).toUpperCase().padStart(2, '0')}
                             </span>
                           ))}
                         </div>
-                        <span className="text-[10px] text-slate-500 ml-2">+{f.timestamp.toFixed(2)}s</span>
+                        <span className="ml-2 text-[10px] text-muted">+{f.timestamp.toFixed(2)}s</span>
                       </div>
                     </div>
                   );
@@ -221,14 +250,14 @@ export function MobileCompanionView({
                   <div
                     key={i}
                     onClick={() => { setSelectedFrame(f); setMobileTab('inspector'); }}
-                    className="bg-slate-900/80 border border-slate-800/60 rounded-lg p-2.5 flex items-center justify-between text-xs active:bg-slate-800"
+                    className="flex cursor-pointer items-center justify-between rounded-md border border-separator bg-surface p-2.5 text-xs active:bg-surface-secondary"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-500 text-[10px]">{f.timestamp.toFixed(2)}s</span>
-                      <span className="font-bold text-indigo-400">{f.id}</span>
-                      <span className="text-slate-300 text-[11px]">{f.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}</span>
+                      <span className="text-[10px] text-muted">{f.timestamp.toFixed(2)}s</span>
+                      <span className="font-bold text-accent">{f.id}</span>
+                      <span className="text-[11px] text-foreground">{f.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}</span>
                     </div>
-                    <span className="text-[10px] text-slate-500">DLC {f.dlc}</span>
+                    <span className="text-[10px] text-muted">DLC {f.dlc}</span>
                   </div>
                 ))}
               </div>
@@ -240,67 +269,65 @@ export function MobileCompanionView({
         {mobileTab === 'inspector' && (
           <div className="space-y-4">
             {selectedFrame ? (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <Card className="space-y-4 p-4">
+                <div className="flex items-center justify-between gap-2 border-b border-separator pb-3">
                   <div>
-                    <span className="text-xs text-indigo-400 font-mono font-bold px-2 py-0.5 bg-indigo-950/60 rounded border border-indigo-900/50">
+                    <span className="rounded border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-xs font-bold text-accent">
                       {selectedFrame.id} ({selectedFrame.decimalId})
                     </span>
-                    <h2 className="text-sm font-bold text-white mt-1">{selectedFrame.name || 'CAN Frame Inspector'}</h2>
+                    <h2 className="mt-1 text-sm font-bold text-foreground">{selectedFrame.name || 'CAN Frame Inspector'}</h2>
                   </div>
-                  <button
-                    onClick={() => {
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onPress={() => {
                       setTxId(selectedFrame.id);
                       setTxBytes(selectedFrame.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' '));
                       setMobileTab('sender');
                     }}
-                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-medium flex items-center gap-1.5 shadow"
                   >
-                    <Send className="w-3.5 h-3.5" /> Replay
-                  </button>
+                    <Send className="size-3.5" /> Replay
+                  </Button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <div><span className="text-slate-500">Timestamp:</span> <span className="font-mono text-slate-200">+{selectedFrame.timestamp.toFixed(3)}s</span></div>
-                  <div><span className="text-slate-500">DLC (Bytes):</span> <span className="font-mono text-slate-200">{selectedFrame.dlc}</span></div>
-                  <div><span className="text-slate-500">Bus:</span> <span className="font-mono text-slate-200">CAN {selectedFrame.bus}</span></div>
-                  <div><span className="text-slate-500">Direction:</span> <span className="font-mono text-slate-200">{selectedFrame.direction || 'RX'}</span></div>
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-background p-3 text-xs">
+                  <div><span className="text-muted">Timestamp:</span> <span className="font-mono text-foreground">+{selectedFrame.timestamp.toFixed(3)}s</span></div>
+                  <div><span className="text-muted">DLC (Bytes):</span> <span className="font-mono text-foreground">{selectedFrame.dlc}</span></div>
+                  <div><span className="text-muted">Bus:</span> <span className="font-mono text-foreground">CAN {selectedFrame.bus}</span></div>
+                  <div><span className="text-muted">Direction:</span> <span className="font-mono text-foreground">{selectedFrame.direction || 'RX'}</span></div>
                 </div>
 
                 {/* Byte Breakdown */}
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-slate-400">Payload Bytes (D1 - D8)</h3>
+                  <h3 className="text-xs font-semibold text-muted">Payload Bytes (D1 - D8)</h3>
                   <div className="grid grid-cols-4 gap-2">
                     {selectedFrame.data.map((b, idx) => (
-                      <div key={idx} className="bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-center">
-                        <div className="text-[10px] text-slate-500 font-mono mb-1">D{idx + 1}</div>
-                        <div className="font-mono text-sm font-bold text-indigo-300">
+                      <div key={idx} className="rounded-lg border border-border bg-background p-2.5 text-center">
+                        <div className="mb-1 font-mono text-[10px] text-muted">D{idx + 1}</div>
+                        <div className="font-mono text-sm font-bold text-accent">
                           {b.toString(16).toUpperCase().padStart(2, '0')}
                         </div>
-                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">{b}</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-muted">{b}</div>
                       </div>
                     ))}
                   </div>
                 </div>
 
                 {/* ASCII Representation */}
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <div className="text-[10px] text-slate-500 font-mono mb-1">ASCII / String Payload</div>
-                  <div className="font-mono text-xs text-emerald-400 bg-slate-900 p-2 rounded border border-slate-800 tracking-wider">
+                <div className="rounded-lg border border-border bg-background p-3">
+                  <div className="mb-1 font-mono text-[10px] text-muted">ASCII / String Payload</div>
+                  <div className="rounded border border-separator bg-surface p-2 font-mono text-xs tracking-wider text-success">
                     {selectedFrame.ascii || '................'}
                   </div>
                 </div>
-              </div>
+              </Card>
             ) : (
-              <div className="text-center py-16 text-slate-500 space-y-3">
-                <Eye className="w-10 h-10 mx-auto text-slate-600 animate-pulse" />
+              <div className="space-y-3 py-16 text-center text-muted">
+                <Eye className="mx-auto size-10 text-muted" />
                 <p className="text-xs">Select any CAN frame from the Sniffer tab to inspect bytes, signals, and payloads.</p>
-                <button
-                  onClick={() => setMobileTab('sniffer')}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-medium"
-                >
+                <Button size="sm" variant="primary" onPress={() => setMobileTab('sniffer')}>
                   Go to Sniffer Feed
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -309,33 +336,34 @@ export function MobileCompanionView({
         {/* TAB 3: BOOKMARKS */}
         {mobileTab === 'bookmarks' && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Timeline Bookmarks</h2>
-              <button
-                onClick={() => handleCreateBookmark('Mobile Bookmark', 'Marked during mobile test session', 'Manual')}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-medium flex items-center gap-1 shadow"
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Timeline Bookmarks</h2>
+              <Button
+                size="sm"
+                variant="primary"
+                onPress={() => handleCreateBookmark('Mobile Bookmark', 'Marked during mobile test session', 'Manual')}
               >
-                <Plus className="w-3.5 h-3.5" /> Drop Bookmark
-              </button>
+                <Plus className="size-3.5" /> Drop Bookmark
+              </Button>
             </div>
 
             {bookmarks.length === 0 ? (
-              <div className="text-center py-12 text-slate-500 text-xs">
+              <div className="py-12 text-center text-xs text-muted">
                 No bookmarks recorded yet. Tap "Drop Bookmark" to capture event windows.
               </div>
             ) : (
               <div className="space-y-2">
                 {bookmarks.map((bm) => (
-                  <div key={bm.id} className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-white">{bm.title}</span>
-                      <span className="text-[10px] bg-indigo-950 text-indigo-400 px-2 py-0.5 rounded border border-indigo-900/50 font-mono">
-                        +{bm.timestamp}s
-                      </span>
+                  <div key={bm.id} className="space-y-2 rounded-lg border border-border bg-surface p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-foreground">{bm.title}</span>
+                      <Chip size="sm" variant="soft" color="accent">
+                        <Chip.Label className="font-mono">+{bm.timestamp}s</Chip.Label>
+                      </Chip>
                     </div>
-                    <p className="text-[11px] text-slate-400">{bm.description}</p>
+                    <p className="text-[11px] text-muted">{bm.description}</p>
                     {bm.newIdsDetected && bm.newIdsDetected.length > 0 && (
-                      <div className="text-[10px] bg-amber-500/10 text-amber-300 p-1.5 rounded border border-amber-500/20 font-mono">
+                      <div className="rounded border border-warning/20 bg-warning-soft p-1.5 font-mono text-[10px] text-warning-soft-foreground">
                         New IDs: {bm.newIdsDetected.join(', ')}
                       </div>
                     )}
@@ -348,95 +376,86 @@ export function MobileCompanionView({
 
         {/* TAB 4: SENDER / INJECTOR */}
         {mobileTab === 'sender' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <Card className="space-y-4 p-4">
             <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <Send className="w-4 h-4 text-indigo-400" /> CAN Frame Injector
+              <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Send className="size-4 text-accent" /> CAN Frame Injector
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Transmit custom or spoofed frames directly onto the bus.</p>
+              <p className="mt-0.5 text-xs text-muted">Transmit custom or spoofed frames directly onto the bus.</p>
             </div>
 
             <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-400 mb-1">CAN ID (Hex)</label>
-                <input
-                  type="text"
-                  value={txId}
-                  onChange={(e) => setTxId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+              <TextField fullWidth value={txId} onChange={setTxId}>
+                <Label>CAN ID (Hex)</Label>
+                <Input className="font-mono" />
+              </TextField>
 
-              <div>
-                <label className="block text-slate-400 mb-1">Payload Bytes (Hex space-separated)</label>
-                <input
-                  type="text"
-                  value={txBytes}
-                  onChange={(e) => setTxBytes(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+              <TextField fullWidth value={txBytes} onChange={setTxBytes}>
+                <Label>Payload Bytes (Hex space-separated)</Label>
+                <Input className="font-mono" />
+              </TextField>
 
               <div className="grid grid-cols-4 gap-2 pt-2">
                 {['0x123', '0x201', '0x350', '0x7DF'].map(id => (
-                  <button
+                  <Button
                     key={id}
-                    onClick={() => setTxId(id)}
-                    className="py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-slate-300 font-mono text-[11px] hover:border-slate-700"
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => setTxId(id)}
+                    className="h-7 px-1 font-mono text-[11px]"
                   >
                     {id}
-                  </button>
+                  </Button>
                 ))}
               </div>
 
-              <button
-                onClick={handleSendQuick}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg flex items-center justify-center gap-2 mt-4"
+              <Button
+                variant="primary"
+                onPress={handleSendQuick}
+                className="mt-4 w-full py-3 font-bold"
               >
-                <Send className="w-4 h-4" /> Transmit Frame
-              </button>
+                <Send className="size-4" /> Transmit Frame
+              </Button>
             </div>
-          </div>
+          </Card>
         )}
 
         {/* TAB 5: SETTINGS & CONNECTIONS */}
         {mobileTab === 'settings' && (
           <div className="space-y-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+            <Card className="space-y-4 p-4">
               <div>
-                <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Wifi className="w-4 h-4 text-indigo-400" /> WiCAN / Hardware Connection
+                <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <Wifi className="size-4 text-accent" /> WiCAN / Hardware Connection
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">Connect to hardware adapter via WiFi IP, WebSocket, or USB OTG.</p>
+                <p className="mt-0.5 text-xs text-muted">Connect to hardware adapter via WiFi IP, WebSocket, or USB OTG.</p>
               </div>
 
               <div className="space-y-3 text-xs">
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-2">
-                    <label className="block text-slate-400 mb-1">Adapter IP Address</label>
-                    <input
-                      type="text"
-                      value={ipInput}
-                      onChange={(e) => setIpInput(e.target.value)}
-                      placeholder="192.168.4.1"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
-                    />
+                    <TextField fullWidth value={ipInput} onChange={setIpInput}>
+                      <Label>Adapter IP Address</Label>
+                      <Input placeholder="192.168.4.1" className="font-mono" />
+                    </TextField>
                   </div>
                   <div>
-                    <label className="block text-slate-400 mb-1">TCP Port</label>
-                    <input
+                    <TextField
+                      fullWidth
                       type="number"
-                      value={tcpPortInput}
-                      onChange={(e) => setTcpPortInput(Number(e.target.value) || 23)}
-                      placeholder="23"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
-                    />
+                      value={String(tcpPortInput)}
+                      onChange={(v) => setTcpPortInput(Number(v) || 23)}
+                    >
+                      <Label>TCP Port</Label>
+                      <Input placeholder="23" className="font-mono" />
+                    </TextField>
                   </div>
                 </div>
 
                 <div className="flex gap-2">
-                  <button
-                    onClick={() => {
+                  <Button
+                    variant="primary"
+                    onPress={() => {
                       const trimmedIp = ipInput.trim() || '192.168.4.1';
                       const parsedPort = tcpPortInput > 0 && tcpPortInput <= 65535 ? tcpPortInput : 23;
                       handleConnectDevice({
@@ -451,98 +470,73 @@ export function MobileCompanionView({
                         isLogging: true
                       });
                     }}
-                    className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs shadow"
+                    className="w-full py-2.5 font-bold"
                   >
                     Connect WiCAN
-                  </button>
+                  </Button>
                 </div>
               </div>
-            </div>
+            </Card>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-              <h3 className="text-xs font-bold text-slate-300">Active Connections</h3>
+            <Card className="space-y-3 p-4">
+              <h3 className="text-xs font-bold text-foreground">Active Connections</h3>
               {connections.map(c => (
-                <div key={c.id} className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs">
+                <div key={c.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-xs">
                   <div>
-                    <div className="font-bold text-white">{c.name}</div>
-                    <div className="text-[10px] text-slate-400 font-mono">{c.type} {c.ipAddress ? `(${c.ipAddress})` : ''}</div>
+                    <div className="font-bold text-foreground">{c.name}</div>
+                    <div className="font-mono text-[10px] text-muted">{c.type} {c.ipAddress ? `(${c.ipAddress})` : ''}</div>
                   </div>
-                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-medium ${c.status === 'Connected' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'}`}>
-                    {c.status}
-                  </span>
+                  <Chip size="sm" variant="soft" color={c.status === 'Connected' ? 'success' : 'default'}>
+                    <Chip.Label className="font-medium">{c.status}</Chip.Label>
+                  </Chip>
                 </div>
               ))}
-            </div>
+            </Card>
           </div>
         )}
 
       </div>
 
       {/* Floating Action Button (FAB) for instant bookmarking on mobile */}
-      <div className="fixed bottom-16 right-5 z-50">
-        <button
-          onClick={() => {
-            handleCreateBookmark('Quick Mobile Bookmark', 'Dropped via mobile touch shortcut', 'Manual');
-            showToast('Bookmark dropped!');
-          }}
-          className="w-14 h-14 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white rounded-full shadow-2xl flex items-center justify-center border-2 border-indigo-400/40 transition-all cursor-pointer"
-          title="Drop Bookmark Instantly"
-        >
-          <Plus className="w-7 h-7" />
-        </button>
+      <div className="fixed right-5 bottom-16 z-50">
+        <span title="Drop Bookmark Instantly" className="inline-flex">
+          <Button
+            isIconOnly
+            variant="primary"
+            aria-label="Drop Bookmark Instantly"
+            onPress={() => {
+              handleCreateBookmark('Quick Mobile Bookmark', 'Dropped via mobile touch shortcut', 'Manual');
+              showToast('Bookmark dropped!');
+            }}
+            className="size-14 rounded-full shadow-overlay"
+          >
+            <Plus className="size-7" />
+          </Button>
+        </span>
       </div>
 
       {/* Thumb-friendly Bottom Navigation Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-800 py-2 px-3 flex justify-around items-center z-40 shadow-2xl">
-        <button
-          onClick={() => setMobileTab('sniffer')}
-          className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-            mobileTab === 'sniffer' ? 'text-indigo-400 bg-indigo-950/60 font-bold' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Radio className="w-5 h-5" />
-          <span className="text-[10px]">Sniffer</span>
-        </button>
-
-        <button
-          onClick={() => setMobileTab('inspector')}
-          className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-            mobileTab === 'inspector' ? 'text-indigo-400 bg-indigo-950/60 font-bold' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Eye className="w-5 h-5" />
-          <span className="text-[10px]">Inspector</span>
-        </button>
-
-        <button
-          onClick={() => setMobileTab('bookmarks')}
-          className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-            mobileTab === 'bookmarks' ? 'text-indigo-400 bg-indigo-950/60 font-bold' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <BookmarkIcon className="w-5 h-5" />
-          <span className="text-[10px]">Bookmarks</span>
-        </button>
-
-        <button
-          onClick={() => setMobileTab('sender')}
-          className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-            mobileTab === 'sender' ? 'text-indigo-400 bg-indigo-950/60 font-bold' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Send className="w-5 h-5" />
-          <span className="text-[10px]">Sender</span>
-        </button>
-
-        <button
-          onClick={() => setMobileTab('settings')}
-          className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition ${
-            mobileTab === 'settings' ? 'text-indigo-400 bg-indigo-950/60 font-bold' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Sliders className="w-5 h-5" />
-          <span className="text-[10px]">Settings</span>
-        </button>
+      <div className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around border-t border-border bg-surface px-3 py-2 shadow-overlay">
+        {mobileTabs.map(tab => {
+          const Icon = tab.icon;
+          const isActive = mobileTab === tab.id;
+          return (
+            <Button
+              key={tab.id}
+              variant="ghost"
+              aria-current={isActive ? 'page' : undefined}
+              onPress={() => setMobileTab(tab.id)}
+              className={`h-auto flex-col gap-1 rounded-lg px-3 py-1 ${
+                isActive
+                  ? 'bg-accent-soft font-bold text-accent hover:bg-accent-soft-hover'
+                  : 'text-muted hover:text-foreground'
+              }`}
+            >
+              <Icon className="size-5" />
+              <span className="text-[10px]">{tab.label}</span>
+            </Button>
+          );
+        })}
       </div>
     </div>
   );

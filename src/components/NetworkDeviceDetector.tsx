@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Wifi, Radio, RefreshCw, Check, Zap, Server, Activity, ShieldCheck, 
-  ExternalLink, AlertCircle, ArrowRight, Gauge, Cpu, BatteryCharging, 
-  Search, Sliders, CheckCircle2, ChevronRight, Signal
+import {
+  Wifi, Radio, RefreshCw, Zap, Activity, ShieldCheck,
+  AlertCircle, Gauge, Cpu, BatteryCharging, CheckCircle2, Signal
 } from 'lucide-react';
-import { DetectedDevice, ConnectionConfig, DeviceFamily } from '../types';
-import { 
-  DEFAULT_DISCOVERABLE_DEVICES, 
-  scanLocalSubnet, 
-  createConnectionFromDevice, 
-  pingDevice 
+import { Button, Chip, ListBox, Select } from '@heroui/react';
+import { DetectedDevice, ConnectionConfig } from '../types';
+import {
+  DEFAULT_DISCOVERABLE_DEVICES,
+  scanLocalSubnet,
+  createConnectionFromDevice,
+  pingDevice
 } from '../utils/deviceDetector';
 
 interface NetworkDeviceDetectorProps {
@@ -20,11 +20,123 @@ interface NetworkDeviceDetectorProps {
   compact?: boolean;
 }
 
+const SUBNETS = [
+  { id: '192.168.4', label: '192.168.4.x (AP Mode)' },
+  { id: '192.168.1', label: '192.168.1.x (Home/Shop LAN)' },
+  { id: '192.168.0', label: '192.168.0.x (LAN)' },
+  { id: '10.0.0', label: '10.0.0.x (Enterprise)' },
+];
+
+const QUICK_PRESETS: { label: string; device: DetectedDevice }[] = [
+  {
+    label: 'WiCAN Pro FD (192.168.4.1:23)',
+    device: {
+      id: 'quick-wican-pro-fd',
+      name: 'WiCAN Pro FD (CAN FD 500k/2M)',
+      family: 'WiCAN',
+      model: 'WiCAN Pro (CAN FD Controller)',
+      ipAddress: '192.168.4.1',
+      tcpPort: 23,
+      protocol: 'GVRET_IP',
+      macAddress: 'DC:54:75:FD:00:01',
+      hostname: 'wican-pro.local',
+      firmwareVersion: 'MeatPi Pro FD v4.10',
+      channelCount: 1,
+      activeBitrate: 500000,
+      canFdEnabled: true,
+      dataBitrate: 2000000,
+      supportsCanFd: true,
+      status: 'Discovered',
+      lastSeenMs: Date.now(),
+      isAccessPointMode: true
+    }
+  },
+  {
+    label: 'CAN-Do AP (192.168.4.1:23)',
+    device: {
+      id: 'quick-cando-ap',
+      name: 'CAN-Do AP (SuperSuave)',
+      family: 'CAN-Do',
+      model: 'WiCAN OBD-II (ESP32-C3)',
+      ipAddress: '192.168.4.1',
+      tcpPort: 23,
+      protocol: 'GVRET_IP',
+      macAddress: 'DC:54:75:A8:12:F0',
+      hostname: 'cando.local',
+      firmwareVersion: 'CAN-Do (SuperSuave/can-do)',
+      channelCount: 1,
+      activeBitrate: 500000,
+      status: 'Discovered',
+      lastSeenMs: Date.now(),
+      isAccessPointMode: true
+    }
+  },
+  {
+    label: 'WiCAN AP (192.168.4.1:23)',
+    device: {
+      id: 'quick-wican-ap',
+      name: 'WiCAN AP (Stock MeatPi)',
+      family: 'WiCAN',
+      model: 'WiCAN OBD-II (ESP32-C3)',
+      ipAddress: '192.168.4.1',
+      tcpPort: 23,
+      protocol: 'GVRET_IP',
+      macAddress: 'DC:54:75:00:00:01',
+      hostname: 'wican.local',
+      firmwareVersion: 'MeatPi Stock v3.15',
+      channelCount: 1,
+      activeBitrate: 500000,
+      status: 'Discovered',
+      lastSeenMs: Date.now(),
+      isAccessPointMode: true
+    }
+  },
+  {
+    label: 'cando.local:23',
+    device: {
+      id: 'quick-cando-mdns',
+      name: 'CAN-Do mDNS (cando.local:23)',
+      family: 'CAN-Do',
+      model: 'WiCAN OBD-II (ESP32-C3)',
+      ipAddress: 'cando.local',
+      tcpPort: 23,
+      protocol: 'GVRET_IP',
+      macAddress: 'DC:54:75:11:22:33',
+      hostname: 'cando.local',
+      firmwareVersion: 'CAN-Do (SuperSuave/can-do)',
+      channelCount: 1,
+      activeBitrate: 500000,
+      status: 'Discovered',
+      lastSeenMs: Date.now(),
+      isAccessPointMode: false
+    }
+  },
+  {
+    label: 'wican.local:23',
+    device: {
+      id: 'quick-wican-mdns',
+      name: 'WiCAN mDNS (wican.local:23)',
+      family: 'WiCAN',
+      model: 'WiCAN OBD-II (ESP32-C3)',
+      ipAddress: 'wican.local',
+      tcpPort: 23,
+      protocol: 'GVRET_IP',
+      macAddress: 'DC:54:75:AA:BB:CC',
+      hostname: 'wican.local',
+      firmwareVersion: 'MeatPi Stock v3.15',
+      channelCount: 1,
+      activeBitrate: 500000,
+      status: 'Discovered',
+      lastSeenMs: Date.now(),
+      isAccessPointMode: false
+    }
+  }
+];
+
 export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
   connections,
   onConnectDevice,
   onDisconnectDevice,
-  onClose,
   compact = false
 }) => {
   const [discoveredDevices, setDiscoveredDevices] = useState<DetectedDevice[]>(DEFAULT_DISCOVERABLE_DEVICES);
@@ -86,7 +198,7 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
   // Check if a device is already configured and connected
   const isDeviceConnected = (device: DetectedDevice) => {
     return connections.some(
-      c => c.status === 'Connected' && 
+      c => c.status === 'Connected' &&
       (c.ipAddress === device.ipAddress || c.name.includes(device.name) || c.macAddress === device.macAddress)
     );
   };
@@ -97,124 +209,126 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
   });
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col text-slate-100 shadow-xl">
+    <div className={`flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-foreground ${compact ? '' : ''}`}>
       {/* Top Banner & Title */}
-      <div className="p-4 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center space-x-3">
-          <div className="p-2.5 bg-blue-600/20 border border-blue-500/40 rounded-xl text-blue-400">
-            <Wifi className="w-5 h-5 animate-pulse" />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator bg-surface-secondary p-4">
+        <div className="flex items-center gap-3">
+          <div className="rounded-lg border border-accent/40 bg-accent-soft p-2.5 text-accent">
+            <Wifi className="size-5" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h2 className="font-bold text-sm text-white">Automated Network Device Detector</h2>
-              <span className="text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold">
-                WiCAN OBD-II & CAN-Do Auto-Discovery
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-foreground">Automated Network Device Detector</h2>
+              <Chip size="sm" variant="soft" color="success">
+                <Chip.Label>WiCAN OBD-II & CAN-Do Auto-Discovery</Chip.Label>
+              </Chip>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="mt-0.5 text-xs text-muted">
               Zero-config detection for WiCAN OBD-II (ESP32-C3) running CAN-Do (SuperSuave) or MeatPi stock firmware over WiFi & LAN
             </p>
           </div>
         </div>
 
         {/* Scan Actions & Subnet Selector */}
-        <div className="flex items-center space-x-2">
-          <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-800 text-xs">
-            <span className="text-slate-400 font-mono text-[11px]">Subnet:</span>
-            <select
-              value={subnet}
-              onChange={(e) => {
-                setSubnet(e.target.value);
-                handleScan(e.target.value);
-              }}
-              className="bg-transparent text-white font-mono text-xs focus:outline-none cursor-pointer"
-            >
-              <option value="192.168.4" className="bg-slate-900">192.168.4.x (AP Mode)</option>
-              <option value="192.168.1" className="bg-slate-900">192.168.1.x (Home/Shop LAN)</option>
-              <option value="192.168.0" className="bg-slate-900">192.168.0.x (LAN)</option>
-              <option value="10.0.0" className="bg-slate-900">10.0.0.x (Enterprise)</option>
-            </select>
-          </div>
-
-          <button
-            onClick={() => handleScan(subnet)}
-            disabled={isScanning}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition ${
-              isScanning
-                ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                : 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm'
-            }`}
+        <div className="flex items-center gap-2">
+          <Select
+            aria-label="Scan subnet"
+            className="w-52"
+            value={subnet}
+            onChange={(key) => {
+              if (key !== null) {
+                const next = String(key);
+                setSubnet(next);
+                handleScan(next);
+              }
+            }}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
-            <span>{isScanning ? 'Scanning...' : 'Scan Subnet'}</span>
-          </button>
+            <Select.Trigger className="h-8 min-h-8 font-mono text-xs">
+              <Select.Value />
+              <Select.Indicator className="size-3.5" />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {SUBNETS.map(opt => (
+                  <ListBox.Item key={opt.id} id={opt.id} textValue={opt.label}>
+                    {opt.label}
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+
+          <Button
+            size="sm"
+            variant="primary"
+            isDisabled={isScanning}
+            onPress={() => handleScan(subnet)}
+          >
+            <RefreshCw className={`size-3.5 ${isScanning ? 'animate-spin' : ''}`} />
+            {isScanning ? 'Scanning...' : 'Scan Subnet'}
+          </Button>
         </div>
       </div>
 
       {/* Live Scan Radar & Progress Indicator */}
       {isScanning && (
-        <div className="bg-slate-950/90 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs font-mono">
-          <div className="flex items-center space-x-2 text-blue-400">
-            <Radio className="w-4 h-4 animate-ping text-blue-400" />
+        <div className="flex items-center justify-between gap-3 border-b border-separator bg-background px-4 py-2.5 font-mono text-xs">
+          <div className="flex items-center gap-2 text-accent">
+            <Radio className="size-4 animate-pulse" />
             <span>Scanning {scanningIp}:23 (GVRET over IP & mDNS probe)...</span>
           </div>
-          <div className="flex items-center space-x-3 w-48">
-            <div className="flex-1 bg-slate-800 rounded-full h-1.5 overflow-hidden">
-              <div 
-                className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full transition-all duration-150"
+          <div className="flex w-48 items-center gap-3">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-default">
+              <div
+                className="h-full bg-accent transition-all duration-150"
                 style={{ width: `${scanProgress}%` }}
               />
             </div>
-            <span className="text-slate-400 text-[10px]">{scanProgress}%</span>
+            <span className="text-[10px] text-muted">{scanProgress}%</span>
           </div>
         </div>
       )}
 
       {/* Filter Tabs: All, CAN-Do (SuperSuave), WiCAN (MeatPi) */}
-      <div className="px-4 py-2.5 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between text-xs">
-        <div className="flex items-center space-x-1.5">
-          <span className="text-slate-400 mr-1 text-[11px]">Firmware / Profile:</span>
-          {(['All', 'CAN-Do', 'WiCAN'] as const).map(tab => (
-            <button
-              key={tab}
-              onClick={() => setFamilyFilter(tab)}
-              className={`px-2.5 py-1 rounded-lg font-medium transition ${
-                familyFilter === tab
-                  ? tab === 'CAN-Do'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : tab === 'WiCAN'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-              }`}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator bg-surface-secondary px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11px] text-muted">Firmware / Profile:</span>
+          {([
+            { id: 'All', label: 'All Devices' },
+            { id: 'CAN-Do', label: 'CAN-Do (SuperSuave FW)' },
+            { id: 'WiCAN', label: 'WiCAN (MeatPi Stock)' },
+          ] as const).map(tab => (
+            <Button
+              key={tab.id}
+              size="sm"
+              variant={familyFilter === tab.id ? 'primary' : 'ghost'}
+              onPress={() => setFamilyFilter(tab.id)}
             >
-              {tab === 'CAN-Do' ? 'CAN-Do (SuperSuave FW)' : tab === 'WiCAN' ? 'WiCAN (MeatPi Stock)' : 'All Devices'}
-            </button>
+              {tab.label}
+            </Button>
           ))}
         </div>
 
-        <div className="text-[11px] text-slate-400 font-mono">
+        <div className="font-mono text-[11px] text-muted">
           {filteredDevices.length} node{filteredDevices.length === 1 ? '' : 's'} detected
         </div>
       </div>
 
       {/* Discovered Hardware Devices Cards */}
-      <div className="p-4 space-y-3 overflow-y-auto max-h-[420px]">
+      <div className="max-h-[420px] space-y-3 overflow-y-auto p-4">
         {filteredDevices.length === 0 ? (
-          <div className="text-center py-10 bg-slate-950/60 rounded-xl border border-slate-800 space-y-3">
-            <AlertCircle className="w-8 h-8 text-slate-500 mx-auto" />
-            <div className="max-w-md mx-auto">
-              <p className="font-semibold text-slate-300 text-sm">No hardware detected on {subnet}.x</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Make sure your computer or tablet is connected to the device WiFi Access Point (e.g. <strong className="text-slate-400">WiCAN_XXXX</strong> or <strong className="text-slate-400">CAN-Do_WiFi</strong>) or change the subnet dropdown above.
+          <div className="space-y-3 rounded-lg border border-border bg-background py-10 text-center">
+            <AlertCircle className="mx-auto size-8 text-muted" />
+            <div className="mx-auto max-w-md">
+              <p className="text-sm font-semibold text-foreground">No hardware detected on {subnet}.x</p>
+              <p className="mt-1 text-xs text-muted">
+                Make sure your computer or tablet is connected to the device WiFi Access Point (e.g. <strong className="text-foreground">WiCAN_XXXX</strong> or <strong className="text-foreground">CAN-Do_WiFi</strong>) or change the subnet selector above.
               </p>
             </div>
-            <button
-              onClick={() => handleScan('192.168.4')}
-              className="px-3 py-1.5 bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 border border-blue-500/30 rounded-lg text-xs font-semibold transition"
-            >
+            <Button size="sm" variant="secondary" onPress={() => handleScan('192.168.4')}>
               Probe 192.168.4.x (Default AP Mode)
-            </button>
+            </Button>
           </div>
         ) : (
           filteredDevices.map(device => {
@@ -225,57 +339,53 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
             return (
               <div
                 key={device.id}
-                className={`p-4 rounded-xl border transition-all duration-200 ${
+                className={`rounded-lg border p-4 transition-colors ${
                   isConnected
-                    ? 'bg-emerald-950/20 border-emerald-500/40 shadow-sm'
-                    : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                    ? 'border-success/40 bg-background-secondary'
+                    : 'border-border bg-background-secondary/50 hover:border-border-secondary'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   {/* Left Column: Device Identity & Details */}
-                  <div className="space-y-1.5 flex-1 min-w-[260px]">
-                    <div className="flex items-center space-x-2">
-                      <span className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-blue-500'}`} />
-                      
-                      {/* Family Badge */}
-                      <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider ${
-                        device.family === 'WiCAN'
-                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                          : 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
-                      }`}>
-                        {device.family}
-                      </span>
+                  <div className="min-w-[260px] flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`size-2.5 rounded-full ${isConnected ? 'bg-success' : 'bg-accent'}`} />
 
-                      <h3 className="font-bold text-sm text-white">{device.name}</h3>
+                      {/* Family Badge */}
+                      <Chip size="sm" variant="soft" color={device.family === 'WiCAN' ? 'success' : 'accent'}>
+                        <Chip.Label className="font-bold uppercase tracking-wider">{device.family}</Chip.Label>
+                      </Chip>
+
+                      <h3 className="text-sm font-bold text-foreground">{device.name}</h3>
 
                       {device.isAccessPointMode && (
-                        <span className="text-[10px] bg-amber-500/10 text-amber-300 border border-amber-500/30 px-1.5 py-0.2 rounded font-mono">
-                          AP Mode
-                        </span>
+                        <Chip size="sm" variant="soft" color="warning">
+                          <Chip.Label className="font-mono">AP Mode</Chip.Label>
+                        </Chip>
                       )}
                     </div>
 
-                    <p className="text-xs text-slate-400">
-                      {device.model} • FW: <span className="font-mono text-slate-300">{device.firmwareVersion}</span>
+                    <p className="text-xs text-muted">
+                      {device.model} • FW: <span className="font-mono text-foreground">{device.firmwareVersion}</span>
                     </p>
 
                     {/* Network & Protocol Info */}
                     <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
-                      <span className="bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-blue-400 font-bold">
+                      <span className="rounded border border-border bg-surface px-2 py-0.5 font-bold text-accent">
                         {device.ipAddress}:{device.tcpPort}
                       </span>
-                      <span className="bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-300">
+                      <span className="rounded border border-border bg-surface px-2 py-0.5 text-foreground">
                         {device.hostname}
                       </span>
-                      <span className="bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-400 text-[11px]">
+                      <span className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-muted">
                         MAC: {device.macAddress}
                       </span>
                     </div>
 
                     {/* Telemetry Pills: Channel Count, Speed, Battery Voltage, RSSI */}
                     <div className="flex flex-wrap items-center gap-2 pt-1.5 text-[11px]">
-                      <span className="flex items-center space-x-1 text-slate-300 bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800">
-                        <Cpu className="w-3 h-3 text-blue-400" />
+                      <span className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 text-foreground">
+                        <Cpu className="size-3 text-accent" />
                         <span>
                           {device.supportsCanFd
                             ? 'CAN FD Controller (Up to 64B / 8 Mbps)'
@@ -284,23 +394,23 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                       </span>
 
                       {device.supportsCanFd ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono font-bold">
-                          CAN FD Ready
-                        </span>
+                        <Chip size="sm" variant="soft" color="accent">
+                          <Chip.Label className="font-mono font-bold">CAN FD Ready</Chip.Label>
+                        </Chip>
                       ) : (
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 border border-slate-700 font-mono">
-                          Classic CAN
-                        </span>
+                        <Chip size="sm" variant="secondary">
+                          <Chip.Label className="font-mono">Classic CAN</Chip.Label>
+                        </Chip>
                       )}
 
                       {device.family === 'CAN-Do' && (
-                        <span className="flex items-center space-x-1 text-indigo-300 bg-indigo-950/40 px-2 py-0.5 rounded border border-indigo-500/30 font-mono text-[10px]">
-                          <span>SuperSuave/can-do</span>
-                        </span>
+                        <Chip size="sm" variant="soft" color="accent">
+                          <Chip.Label className="font-mono">SuperSuave/can-do</Chip.Label>
+                        </Chip>
                       )}
 
-                      <span className="flex items-center space-x-1 text-slate-300 bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800 font-mono">
-                        <Gauge className="w-3 h-3 text-amber-400" />
+                      <span className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-foreground">
+                        <Gauge className="size-3 text-warning" />
                         <span>
                           {device.activeBitrate / 1000}k
                           {device.canFdEnabled && device.dataBitrate ? ` / ${device.dataBitrate / 1000000}M FD` : ' bps'}
@@ -308,66 +418,66 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                       </span>
 
                       {device.batteryVoltage && (
-                        <span className="flex items-center space-x-1 text-emerald-300 bg-emerald-950/30 px-2 py-0.5 rounded border border-emerald-500/20 font-mono">
-                          <BatteryCharging className="w-3 h-3 text-emerald-400" />
+                        <span className="flex items-center gap-1 rounded border border-success/30 bg-success-soft px-2 py-0.5 font-mono text-success-soft-foreground">
+                          <BatteryCharging className="size-3 text-success" />
                           <span>{device.batteryVoltage.toFixed(1)}V (Pin 16)</span>
                         </span>
                       )}
 
                       {device.rssi && (
-                        <span className="flex items-center space-x-1 text-slate-300 bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800 font-mono">
-                          <Signal className="w-3 h-3 text-blue-400" />
+                        <span className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-foreground">
+                          <Signal className="size-3 text-accent" />
                           <span>{device.rssi} dBm</span>
                         </span>
                       )}
 
                       {pingMs !== undefined && (
-                        <span className="text-emerald-400 font-mono font-semibold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                          Ping: {pingMs}ms
-                        </span>
+                        <Chip size="sm" variant="soft" color="success">
+                          <Chip.Label className="font-mono font-semibold">Ping: {pingMs}ms</Chip.Label>
+                        </Chip>
                       )}
                     </div>
                   </div>
 
                   {/* Right Column: Actions */}
-                  <div className="flex sm:flex-col items-center sm:items-end space-x-2 sm:space-x-0 sm:space-y-2 shrink-0">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                     {isConnected ? (
-                      <div className="flex items-center space-x-2">
-                        <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center space-x-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Active Stream</span>
-                        </span>
+                      <div className="flex items-center gap-2">
+                        <Chip size="sm" variant="soft" color="success" className="h-8">
+                          <CheckCircle2 className="size-3.5" />
+                          <Chip.Label>Active Stream</Chip.Label>
+                        </Chip>
 
                         {onDisconnectDevice && (
-                          <button
-                            onClick={() => {
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onPress={() => {
                               const match = connections.find(c => c.ipAddress === device.ipAddress);
                               if (match) onDisconnectDevice(match.id);
                             }}
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/20 text-slate-300 hover:text-rose-300 text-xs transition"
                           >
                             Disconnect
-                          </button>
+                          </Button>
                         )}
                       </div>
                     ) : (
-                      <button
-                        onClick={() => handle1ClickConnect(device)}
-                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition transform active:scale-95"
-                      >
-                        <Zap className="w-3.5 h-3.5 text-amber-300" />
-                        <span>Connect Now</span>
-                      </button>
+                      <Button size="sm" variant="primary" onPress={() => handle1ClickConnect(device)}>
+                        <Zap className="size-3.5" />
+                        Connect Now
+                      </Button>
                     )}
 
-                    <button
-                      onClick={() => handlePing(device)}
-                      disabled={isDevicePinging}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[11px] font-mono transition flex items-center space-x-1"
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      isDisabled={isDevicePinging}
+                      onPress={() => handlePing(device)}
+                      className="font-mono text-[11px]"
                     >
-                      <Activity className={`w-3 h-3 ${isDevicePinging ? 'animate-spin text-blue-400' : ''}`} />
-                      <span>{isDevicePinging ? 'Pinging...' : 'Ping Test'}</span>
-                    </button>
+                      <Activity className={`size-3 ${isDevicePinging ? 'animate-spin text-accent' : ''}`} />
+                      {isDevicePinging ? 'Pinging...' : 'Ping Test'}
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -377,130 +487,24 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
       </div>
 
       {/* Quick Access Hotspot Connect Shortcuts */}
-      <div className="p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center space-x-2 text-slate-400">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator bg-surface-secondary p-4 text-xs">
+        <div className="flex items-center gap-2 text-muted">
+          <ShieldCheck className="size-4 text-success" />
           <span>Quick Connect Presets:</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-          <button
-            onClick={() => handle1ClickConnect({
-              id: 'quick-wican-pro-fd',
-              name: 'WiCAN Pro FD (CAN FD 500k/2M)',
-              family: 'WiCAN',
-              model: 'WiCAN Pro (CAN FD Controller)',
-              ipAddress: '192.168.4.1',
-              tcpPort: 23,
-              protocol: 'GVRET_IP',
-              macAddress: 'DC:54:75:FD:00:01',
-              hostname: 'wican-pro.local',
-              firmwareVersion: 'MeatPi Pro FD v4.10',
-              channelCount: 1,
-              activeBitrate: 500000,
-              canFdEnabled: true,
-              dataBitrate: 2000000,
-              supportsCanFd: true,
-              status: 'Discovered',
-              lastSeenMs: Date.now(),
-              isAccessPointMode: true
-            })}
-            className="px-2.5 py-1 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 rounded-lg transition flex items-center space-x-1 cursor-pointer"
-          >
-            <span>WiCAN Pro FD (192.168.4.1:23)</span>
-          </button>
-
-          <button
-            onClick={() => handle1ClickConnect({
-              id: 'quick-cando-ap',
-              name: 'CAN-Do AP (SuperSuave)',
-              family: 'CAN-Do',
-              model: 'WiCAN OBD-II (ESP32-C3)',
-              ipAddress: '192.168.4.1',
-              tcpPort: 23,
-              protocol: 'GVRET_IP',
-              macAddress: 'DC:54:75:A8:12:F0',
-              hostname: 'cando.local',
-              firmwareVersion: 'CAN-Do (SuperSuave/can-do)',
-              channelCount: 1,
-              activeBitrate: 500000,
-              status: 'Discovered',
-              lastSeenMs: Date.now(),
-              isAccessPointMode: true
-            })}
-            className="px-2.5 py-1 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-lg transition flex items-center space-x-1"
-          >
-            <span>CAN-Do AP (192.168.4.1:23)</span>
-          </button>
-
-          <button
-            onClick={() => handle1ClickConnect({
-              id: 'quick-wican-ap',
-              name: 'WiCAN AP (Stock MeatPi)',
-              family: 'WiCAN',
-              model: 'WiCAN OBD-II (ESP32-C3)',
-              ipAddress: '192.168.4.1',
-              tcpPort: 23,
-              protocol: 'GVRET_IP',
-              macAddress: 'DC:54:75:00:00:01',
-              hostname: 'wican.local',
-              firmwareVersion: 'MeatPi Stock v3.15',
-              channelCount: 1,
-              activeBitrate: 500000,
-              status: 'Discovered',
-              lastSeenMs: Date.now(),
-              isAccessPointMode: true
-            })}
-            className="px-2.5 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-lg transition flex items-center space-x-1"
-          >
-            <span>WiCAN AP (192.168.4.1:23)</span>
-          </button>
-
-          <button
-            onClick={() => handle1ClickConnect({
-              id: 'quick-cando-mdns',
-              name: 'CAN-Do mDNS (cando.local:23)',
-              family: 'CAN-Do',
-              model: 'WiCAN OBD-II (ESP32-C3)',
-              ipAddress: 'cando.local',
-              tcpPort: 23,
-              protocol: 'GVRET_IP',
-              macAddress: 'DC:54:75:11:22:33',
-              hostname: 'cando.local',
-              firmwareVersion: 'CAN-Do (SuperSuave/can-do)',
-              channelCount: 1,
-              activeBitrate: 500000,
-              status: 'Discovered',
-              lastSeenMs: Date.now(),
-              isAccessPointMode: false
-            })}
-            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 rounded-lg transition"
-          >
-            <span>cando.local:23</span>
-          </button>
-
-          <button
-            onClick={() => handle1ClickConnect({
-              id: 'quick-wican-mdns',
-              name: 'WiCAN mDNS (wican.local:23)',
-              family: 'WiCAN',
-              model: 'WiCAN OBD-II (ESP32-C3)',
-              ipAddress: 'wican.local',
-              tcpPort: 23,
-              protocol: 'GVRET_IP',
-              macAddress: 'DC:54:75:AA:BB:CC',
-              hostname: 'wican.local',
-              firmwareVersion: 'MeatPi Stock v3.15',
-              channelCount: 1,
-              activeBitrate: 500000,
-              status: 'Discovered',
-              lastSeenMs: Date.now(),
-              isAccessPointMode: false
-            })}
-            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg transition"
-          >
-            <span>wican.local:23</span>
-          </button>
+          {QUICK_PRESETS.map(preset => (
+            <Button
+              key={preset.device.id}
+              size="sm"
+              variant="secondary"
+              className="font-mono text-[11px]"
+              onPress={() => handle1ClickConnect(preset.device)}
+            >
+              {preset.label}
+            </Button>
+          ))}
         </div>
       </div>
     </div>

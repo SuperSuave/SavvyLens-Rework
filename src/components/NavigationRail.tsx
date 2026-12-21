@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { 
-  Layers, Database, LineChart, Send, Code, Cpu, Shield, Zap, 
+import {
+  Layers, Database, LineChart, Send, Code, Shield, Zap,
   GitBranch, GitCompare, Bookmark, Network, ChevronLeft, ChevronRight, Activity, Wifi, Film, Smartphone
 } from 'lucide-react';
+import { Button } from '@heroui/react';
 import { SavvyLensLogo } from './SavvyLensLogo';
 
 interface NavigationRailProps {
@@ -11,8 +12,8 @@ interface NavigationRailProps {
   defaultCollapsed?: boolean;
 }
 
-export const NavigationRail: React.FC<NavigationRailProps> = ({ 
-  activeTab, 
+export const NavigationRail: React.FC<NavigationRailProps> = ({
+  activeTab,
   setActiveTab,
   defaultCollapsed = false
 }) => {
@@ -36,35 +37,39 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   ];
 
   return (
-    <nav 
+    <nav
       id="sidebar-navigation"
       aria-label="Sidebar Navigation"
-      className={`bg-slate-900/95 border-r border-slate-800 flex flex-col select-none shrink-0 overflow-y-auto overflow-x-hidden transition-all duration-200 ${
+      className={`flex shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-surface select-none transition-all duration-200 ${
         isCollapsed ? 'w-16 p-2' : 'w-64 p-3'
       }`}
     >
       {/* Top Header & Collapse Toggle */}
-      <div className={`flex items-center mb-2 pb-2 border-b border-slate-800/80 ${isCollapsed ? 'flex-col space-y-2' : 'justify-between px-1'}`}>
+      <div className={`mb-2 flex items-center border-b border-separator pb-2 ${isCollapsed ? 'flex-col gap-2' : 'justify-between px-1'}`}>
         {!isCollapsed ? (
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             <SavvyLensLogo size={22} />
-            <span className="text-xs font-semibold text-slate-300 tracking-wide">
+            <span className="text-xs font-semibold tracking-wide text-muted">
               Modules
             </span>
           </div>
         ) : (
-          <div className="py-1 flex justify-center">
+          <div className="flex justify-center py-1">
             <SavvyLensLogo size={24} />
           </div>
         )}
-        <button
-          id="collapse-sidebar-toggle-btn"
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition flex items-center justify-center"
-        >
-          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
+        <span title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="inline-flex">
+          <Button
+            id="collapse-sidebar-toggle-btn"
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onPress={() => setIsCollapsed(!isCollapsed)}
+          >
+            {isCollapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
+          </Button>
+        </span>
       </div>
 
       {/* Nav items list */}
@@ -72,67 +77,76 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
+
           return (
-            <button
-              id={`nav-tab-${tab.id}-btn`}
+            <span
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
               title={isCollapsed ? `${tab.label} — ${tab.description}` : undefined}
-              className={`w-full flex items-center rounded-xl transition text-left group ${
-                isCollapsed ? 'justify-center p-2' : 'space-x-3 px-3 py-2'
-              } ${
-                isActive 
-                  ? 'bg-blue-600/15 text-blue-400 border border-blue-500/30 shadow-sm' 
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent'
-              }`}
+              className={isCollapsed ? 'block' : 'block w-full'}
             >
-              <div 
-                className={`p-1.5 rounded-lg shrink-0 ${
-                  isActive 
-                    ? 'bg-blue-600 text-white' 
-                    : 'bg-slate-800 text-slate-400 group-hover:text-slate-200 group-hover:bg-slate-700/80'
-                }`}
+              <Button
+                id={`nav-tab-${tab.id}-btn`}
+                fullWidth={!isCollapsed}
+                isIconOnly={isCollapsed}
+                variant="ghost"
+                aria-label={isCollapsed ? tab.label : undefined}
+                aria-current={isActive ? 'page' : undefined}
+                onPress={() => setActiveTab(tab.id)}
+                className={`${
+                  isCollapsed
+                    ? 'justify-center'
+                    : 'h-auto w-full justify-start gap-3 px-3 py-2 text-left'
+                } ${isActive ? 'bg-accent-soft text-accent hover:bg-accent-soft-hover' : ''}`}
               >
-                <Icon className="w-4 h-4" />
-              </div>
-              
-              {!isCollapsed && (
-                <div className="min-w-0 flex-1">
-                  <div className={`text-xs font-semibold truncate ${isActive ? 'text-blue-300' : 'text-slate-200'}`}>
-                    {tab.label}
-                  </div>
-                  <div className="text-[10px] text-slate-400 leading-tight mt-0.5 truncate">
-                    {tab.description}
-                  </div>
-                </div>
-              )}
-            </button>
+                {isCollapsed ? (
+                  <Icon className="size-4" />
+                ) : (
+                  <>
+                    <span
+                      className={`flex size-7 shrink-0 items-center justify-center rounded-md ${
+                        isActive ? 'bg-accent text-accent-foreground' : 'bg-default text-muted'
+                      }`}
+                    >
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-xs font-semibold ${isActive ? 'text-accent' : 'text-foreground'}`}>
+                        {tab.label}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-muted">
+                        {tab.description}
+                      </span>
+                    </span>
+                  </>
+                )}
+              </Button>
+            </span>
           );
         })}
       </div>
 
       {/* Footer Status Widget */}
-      <div className="mt-auto pt-3 border-t border-slate-800">
+      <div className="mt-auto border-t border-separator pt-3">
         {isCollapsed ? (
-          <div 
-            title="CAN Bus: Active (Load: 24.5%, Errors: 0)" 
-            className="flex items-center justify-center p-2 rounded-xl bg-slate-950/60 border border-slate-800 text-emerald-400 hover:bg-slate-800/60 transition cursor-pointer"
+          <div
+            title="CAN Bus: Active (Load: 24.5%, Errors: 0)"
+            className="flex cursor-pointer items-center justify-center rounded-lg border border-border bg-background p-2 text-success transition hover:bg-surface-secondary"
           >
-            <Activity className="w-4 h-4" />
+            <Activity className="size-4" />
           </div>
         ) : (
-          <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800/80 text-xs">
-            <div className="font-medium text-slate-300 mb-1 flex items-center space-x-1.5">
-              <Activity className="w-3.5 h-3.5 text-blue-400" />
+          <div className="rounded-lg border border-border bg-background p-3 text-xs">
+            <div className="mb-1 flex items-center gap-1.5 font-medium text-foreground">
+              <Activity className="size-3.5 text-accent" />
               <span>CAN Bus Status</span>
             </div>
-            <div className="flex justify-between text-slate-400 text-[11px] mb-0.5">
+            <div className="mb-0.5 flex justify-between text-[11px] text-muted">
               <span>Bus Load:</span>
-              <span className="text-emerald-400 font-mono">24.5%</span>
+              <span className="font-mono text-success">24.5%</span>
             </div>
-            <div className="flex justify-between text-slate-400 text-[11px]">
+            <div className="flex justify-between text-[11px] text-muted">
               <span>Error Frames:</span>
-              <span className="text-emerald-400 font-mono">0</span>
+              <span className="font-mono text-success">0</span>
             </div>
           </div>
         )}
@@ -140,4 +154,3 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
     </nav>
   );
 };
-
