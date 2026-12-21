@@ -19,21 +19,46 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
 
-  const tabs = [
-    { id: 'sniffer', label: 'Live Sniffer', icon: Layers, description: 'Live frame grid & baseline' },
-    { id: 'playback', label: 'Log Baseline & Replay', icon: Film, description: 'Offline baseline & replay' },
-    { id: 'dbc', label: 'DBC Manager', icon: Database, description: 'Signal decoders & database' },
-    { id: 'uds', label: 'UDS Scanner', icon: Shield, description: 'ECU diagnostics & discovery' },
-    { id: 'isotp', label: 'ISO-TP Decoder', icon: Layers, description: 'Multi-frame packet reassembly' },
-    { id: 'fuzzing', label: 'Fuzzing & Sweeper', icon: Zap, description: 'Fuzzing & 64–512 bit matrix' },
-    { id: 'bisector', label: 'State Bisector', icon: GitBranch, description: 'Binary search state isolation' },
-    { id: 'comparator', label: 'File Comparator', icon: GitCompare, description: 'Trace log diff engine' },
-    { id: 'bookmarks', label: 'Bookmarks & Events', icon: Bookmark, description: 'Timeline event correlation' },
-    { id: 'bridge', label: 'CAN Bridge / Router', icon: Network, description: 'Gateway firewall & routing rules' },
-    { id: 'graphing', label: 'Graphing & Signals', icon: LineChart, description: 'Real-time time-series plots' },
-    { id: 'sender', label: 'Frame Sender', icon: Send, description: 'Cyclic & manual TX frames' },
-    { id: 'scripting', label: 'Scripting Engine', icon: Code, description: 'JavaScript automation & fuzzing' },
-    { id: 'connections', label: 'Device Detector & Hardware', icon: Wifi, description: 'WiCAN & CAN-Do auto-discovery' },
+  const groups = [
+    {
+      label: 'Capture & Review',
+      tabs: [
+        { id: 'sniffer', label: 'Live Sniffer', icon: Layers, description: 'Live frame grid & baseline' },
+        { id: 'bookmarks', label: 'Bookmarks & Events', icon: Bookmark, description: 'Timeline event correlation' },
+        { id: 'playback', label: 'Log Baseline & Replay', icon: Film, description: 'Offline baseline & replay' },
+      ],
+    },
+    {
+      label: 'Analyze & Compare',
+      tabs: [
+        { id: 'bisector', label: 'State Bisector', icon: GitBranch, description: 'Binary search state isolation' },
+        { id: 'comparator', label: 'File Comparator', icon: GitCompare, description: 'Trace log diff engine' },
+        { id: 'graphing', label: 'Graphing & Signals', icon: LineChart, description: 'Real-time time-series plots' },
+      ],
+    },
+    {
+      label: 'Send & Automate',
+      tabs: [
+        { id: 'sender', label: 'Frame Sender', icon: Send, description: 'Cyclic & manual TX frames' },
+        { id: 'fuzzing', label: 'Fuzzing & Sweeper', icon: Zap, description: 'Fuzzing & 64–512 bit matrix' },
+        { id: 'scripting', label: 'Scripting Engine', icon: Code, description: 'JavaScript automation & fuzzing' },
+      ],
+    },
+    {
+      label: 'Decode',
+      tabs: [
+        { id: 'dbc', label: 'DBC Manager', icon: Database, description: 'Signal decoders & database' },
+        { id: 'uds', label: 'UDS Scanner', icon: Shield, description: 'ECU diagnostics & discovery' },
+        { id: 'isotp', label: 'ISO-TP Decoder', icon: Layers, description: 'Multi-frame packet reassembly' },
+      ],
+    },
+    {
+      label: 'Connect',
+      tabs: [
+        { id: 'connections', label: 'Device Detector & Hardware', icon: Wifi, description: 'WiCAN & CAN-Do auto-discovery' },
+        { id: 'bridge', label: 'CAN Bridge / Router', icon: Network, description: 'Gateway firewall & routing rules' },
+      ],
+    },
   ];
 
   return (
@@ -73,56 +98,76 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
       </div>
 
       {/* Nav items list */}
-      <div className="space-y-1">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+      <div className="space-y-3">
+        {groups.map((group, groupIdx) => (
+          <div
+            key={group.label}
+            className={
+              groupIdx === 0
+                ? ''
+                : isCollapsed
+                  ? 'border-t border-separator pt-2'
+                  : 'pt-1'
+            }
+          >
+            {!isCollapsed && (
+              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted/80">
+                {group.label}
+              </div>
+            )}
+            <div className="space-y-1">
+              {group.tabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
 
-          return (
-            <span
-              key={tab.id}
-              title={isCollapsed ? `${tab.label} — ${tab.description}` : undefined}
-              className={isCollapsed ? 'block' : 'block w-full'}
-            >
-              <Button
-                id={`nav-tab-${tab.id}-btn`}
-                fullWidth={!isCollapsed}
-                isIconOnly={isCollapsed}
-                variant="ghost"
-                aria-label={isCollapsed ? tab.label : undefined}
-                aria-current={isActive ? 'page' : undefined}
-                onPress={() => setActiveTab(tab.id)}
-                className={`${
-                  isCollapsed
-                    ? 'justify-center'
-                    : 'h-auto w-full justify-start gap-3 px-3 py-2 text-left'
-                } ${isActive ? 'bg-accent-soft text-accent hover:bg-accent-soft-hover' : ''}`}
-              >
-                {isCollapsed ? (
-                  <Icon className="size-4" />
-                ) : (
-                  <>
-                    <span
-                      className={`flex size-7 shrink-0 items-center justify-center rounded-md ${
-                        isActive ? 'bg-accent text-accent-foreground' : 'bg-default text-muted'
-                      }`}
+                return (
+                  <span
+                    key={tab.id}
+                    title={isCollapsed ? `${tab.label} — ${tab.description}` : undefined}
+                    className={isCollapsed ? 'block' : 'block w-full'}
+                  >
+                    <Button
+                      id={`nav-tab-${tab.id}-btn`}
+                      fullWidth={!isCollapsed}
+                      isIconOnly={isCollapsed}
+                      variant="ghost"
+                      aria-label={isCollapsed ? tab.label : undefined}
+                      aria-current={isActive ? 'page' : undefined}
+                      onPress={() => setActiveTab(tab.id)}
+                      className={`${
+                        isCollapsed
+                          ? 'justify-center'
+                          : 'h-auto w-full justify-start gap-3 px-3 py-2 text-left'
+                      } ${isActive ? 'bg-accent-soft text-accent hover:bg-accent-soft-hover' : ''}`}
                     >
-                      <Icon className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-xs font-semibold ${isActive ? 'text-accent' : 'text-foreground'}`}>
-                        {tab.label}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-muted">
-                        {tab.description}
-                      </span>
-                    </span>
-                  </>
-                )}
-              </Button>
-            </span>
-          );
-        })}
+                      {isCollapsed ? (
+                        <Icon className="size-4" />
+                      ) : (
+                        <>
+                          <span
+                            className={`flex size-7 shrink-0 items-center justify-center rounded-md ${
+                              isActive ? 'bg-accent text-accent-foreground' : 'bg-default text-muted'
+                            }`}
+                          >
+                            <Icon className="size-4" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className={`block truncate text-xs font-semibold ${isActive ? 'text-accent' : 'text-foreground'}`}>
+                              {tab.label}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[10px] leading-tight text-muted">
+                              {tab.description}
+                            </span>
+                          </span>
+                        </>
+                      )}
+                    </Button>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Footer Status Widget */}
