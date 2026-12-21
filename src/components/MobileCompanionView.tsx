@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Button, Card, Chip, Input, Label, TextField } from '@heroui/react';
 import { CANFrame, ConnectionConfig, DBCMessage, Bookmark, CANMessageTrigger } from '../types';
+import { getBusBadgeClass, makeBusIdKey } from '../utils/busManager';
 
 interface MobileCompanionViewProps {
   frames: CANFrame[];
@@ -50,10 +51,10 @@ export function MobileCompanionView({
   const [ipInput, setIpInput] = useState('192.168.4.1');
   const [tcpPortInput, setTcpPortInput] = useState(23);
 
-  // Grouped Frames calculation
+  // Grouped Frames calculation (per bus + CAN ID so dual-bus IDs stay separate)
   const groupedFramesMap = new Map<string, { frame: CANFrame; count: number; firstSeen: number }>();
   frames.forEach(f => {
-    const key = f.id.toLowerCase();
+    const key = makeBusIdKey(f.bus, f.id);
     if (!groupedFramesMap.has(key)) {
       groupedFramesMap.set(key, { frame: f, count: 1, firstSeen: f.timestamp });
     } else {
@@ -96,6 +97,8 @@ export function MobileCompanionView({
     { id: 'sender', label: 'Sender', icon: Send },
     { id: 'settings', label: 'Settings', icon: Sliders },
   ];
+
+  const showBookmarkFab = mobileTab === 'sniffer' || mobileTab === 'inspector';
 
   return (
     <div className="flex h-full flex-col bg-background pb-20 text-foreground select-none">
@@ -162,7 +165,7 @@ export function MobileCompanionView({
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div className={`flex-1 space-y-4 overflow-y-auto p-4 ${showBookmarkFab ? 'pb-20' : ''}`}>
 
         {/* TAB 1: SNIFFER / TRACE STREAM */}
         {mobileTab === 'sniffer' && (
@@ -208,20 +211,26 @@ export function MobileCompanionView({
                   const f = item.frame;
                   return (
                     <div
-                      key={f.id}
+                      key={makeBusIdKey(f.bus, f.id)}
                       onClick={() => { setSelectedFrame(f); setMobileTab('inspector'); }}
                       className="cursor-pointer rounded-lg border border-border bg-surface p-3 shadow-surface transition hover:border-border-secondary active:scale-[0.99]"
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-sm font-bold text-accent">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="shrink-0 rounded border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-sm font-bold text-accent">
                             {f.id}
                           </span>
-                          <span className="max-w-[130px] truncate text-xs font-medium text-foreground">
+                          <span
+                            className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${getBusBadgeClass(f.bus, f.isFd || f.data.length > 8)}`}
+                            title={`Bus channel can${f.bus}`}
+                          >
+                            can{f.bus}
+                          </span>
+                          <span className="min-w-0 truncate text-xs font-medium text-foreground">
                             {f.name || 'Unknown Signal'}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                           <span className="font-mono text-[10px] text-muted">+{f.timestamp.toFixed(2)}s</span>
                           <Chip size="sm" variant="secondary">
                             <Chip.Label className="font-mono text-[10px]">{item.count} msgs</Chip.Label>
@@ -302,7 +311,9 @@ export function MobileCompanionView({
 
                 {/* Byte Breakdown */}
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-muted">Payload Bytes (D1 - D8)</h3>
+                  <h3 className="text-xs font-semibold text-muted">
+                    {selectedFrame.data.length > 0 ? `Payload Bytes (D1 - D${selectedFrame.data.length})` : 'Payload Bytes'}
+                  </h3>
                   <div className="grid grid-cols-4 gap-2">
                     {selectedFrame.data.map((b, idx) => (
                       <div key={idx} className="rounded-lg border border-border bg-background p-2.5 text-center">
@@ -501,8 +512,8 @@ export function MobileCompanionView({
       </div>
 
       {/* Floating Action Button (FAB) for instant bookmarking on mobile */}
-      {mobileTab !== 'bookmarks' && (
-      <div className="fixed right-5 bottom-16 z-50">
+      {showBookmarkFab && (
+      <div className="fixed right-5 bottom-[72px] z-50">
         <span title="Drop Bookmark Instantly" className="inline-flex">
           <Button
             isIconOnly

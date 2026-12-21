@@ -118,7 +118,7 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
       </div>
 
       {/* Center Media Editing Scrubber / Playback Bar */}
-      <div className="flex min-w-[200px] max-w-[460px] flex-1 items-center gap-3">
+      <div className="flex min-w-[200px] max-w-[520px] flex-1 items-center gap-3">
         {/* Jump to Start */}
         <span title={isCapturing ? 'Playback disabled while capturing' : 'Jump to Trace Start (0.00s)'} className="inline-flex">
           <Button
@@ -196,7 +196,7 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
 
         {/* Scrubber Slider & Timing */}
         <div className="flex flex-1 flex-col gap-1">
-          <div className="flex justify-between font-mono text-[10px] text-muted">
+          <div className="flex justify-between gap-2 font-mono text-[10px] text-muted">
             <span>+{displayCurrentTime.toFixed(2)}s</span>
             {isCapturing ? (
               <span className="flex items-center gap-1 font-medium text-warning" title="Live CAN bus capture is actively recording into the buffer">
