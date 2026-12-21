@@ -49,6 +49,28 @@ export interface DBCMessage {
 
 export type DeviceFamily = 'WiCAN' | 'CAN-Do' | 'GVRET' | 'Generic';
 
+export interface BusChannelConfig {
+  localBusIndex: number; // 0-based channel index on this hardware interface
+  label: string;         // e.g. "CAN 0 (Classic)" or "CAN 1 (CAN FD)"
+  enabled: boolean;
+  listenOnly?: boolean;
+  baudRate: number;      // Nominal arbitration bitrate (bps)
+  canFdEnabled: boolean; // Per-bus Classic CAN vs CAN FD mode
+  dataBitrate?: number;  // CAN FD data-phase bitrate (bps) when canFdEnabled=true
+}
+
+export interface BridgeRule {
+  id: string;
+  name?: string;
+  sourceBus: number;      // Global bus index
+  destBus: number;        // Global bus index
+  bidirectional: boolean;
+  idFilter: string;       // "*", "0x201", "0x100-0x2FF", or comma-separated hex IDs/ranges
+  action: 'Forward' | 'Drop';
+  enabled: boolean;
+  forwardedCount: number;
+}
+
 export interface DetectedDevice {
   id: string;
   name: string;
@@ -61,12 +83,13 @@ export interface DetectedDevice {
   hostname: string;
   firmwareVersion: string;
   rssi?: number; // dBm e.g. -55
-  channelCount: number; // 1 or 2 CAN channels
+  channelCount: number; // 1, 2, or more CAN channels
   activeBitrate: number; // nominal arbitration bitrate e.g. 500000
   canFdEnabled?: boolean; // CAN FD dual-bitrate enabled
   dataBitrate?: number; // CAN FD data-phase bitrate e.g. 2000000, 5000000, 8000000
   supportsCanFd?: boolean; // Hardware capability flag (e.g., WiCAN Pro / MCP2518FD vs ESP32-C3 TWAI)
   secondaryBitrate?: number; // for dual-channel devices
+  buses?: BusChannelConfig[]; // Explicit per-bus capabilities (e.g., Bus 0 Classic + Bus 1 CAN FD)
   status: 'Discovered' | 'Connected' | 'Unreachable';
   batteryVoltage?: number; // e.g. 12.6V (OBD-II pin 16)
   lastSeenMs: number;
@@ -78,9 +101,10 @@ export interface ConnectionConfig {
   name: string;
   type: 'GVRET' | 'GVRET_IP' | 'SocketCAN' | 'Lawicel' | 'MQTT';
   status: 'Connected' | 'Disconnected' | 'Connecting';
-  baudRate: number; // Nominal arbitration bitrate (bps)
-  canFdEnabled?: boolean; // Enable CAN FD dual-bitrate operation
+  baudRate: number; // Nominal arbitration bitrate (bps) for Bus 0 / fallback
+  canFdEnabled?: boolean; // Enable CAN FD dual-bitrate operation (Bus 0 / fallback)
   dataBitrate?: number; // CAN FD data-phase bitrate (e.g. 2000000, 5000000, 8000000)
+  buses?: BusChannelConfig[]; // Per-bus channel configurations (1 or more buses per interface)
   port: string;
   ipAddress?: string;
   tcpPort?: number;

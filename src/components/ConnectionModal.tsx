@@ -1,9 +1,15 @@
 import React, { useState } from 'react';
-import { Cpu, Trash2, X, Wifi, Cable } from 'lucide-react';
+import { Cpu, Trash2, X, Wifi, Cable, Layers } from 'lucide-react';
 import { Alert, Button, Chip, Input, Label, ListBox, Select, Switch, TextField } from '@heroui/react';
 import { ConnectionConfig } from '../types';
 import { NetworkDeviceDetector } from './NetworkDeviceDetector';
 import { CAN_FD_DATA_BITRATES, formatBitrate } from '../utils/canFd';
+import {
+  buildGlobalBusMap,
+  createDualBusWiCANChannels,
+  getBusBadgeClass,
+  getConnectionBuses,
+} from '../utils/busManager';
 
 interface ConnectionModalProps {
   isOpen: boolean;
@@ -51,6 +57,8 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
 
   if (!isOpen) return null;
 
+  const globalBuses = buildGlobalBusMap(connections);
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newConnName) return;
@@ -62,6 +70,17 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
       baudRate: newBaud,
       canFdEnabled: newCanFdEnabled,
       dataBitrate: newCanFdEnabled ? newDataBitrate : undefined,
+      buses: [
+        {
+          localBusIndex: 0,
+          label: newCanFdEnabled ? 'CAN FD Bus' : 'Classic CAN Bus',
+          enabled: true,
+          listenOnly: false,
+          baudRate: newBaud,
+          canFdEnabled: newCanFdEnabled,
+          dataBitrate: newCanFdEnabled ? newDataBitrate : undefined,
+        },
+      ],
       port: newConnType === 'GVRET_IP' ? `${newIpAddress}:${newTcpPort}` : newPort,
       ipAddress: newConnType === 'GVRET_IP' ? newIpAddress : undefined,
       tcpPort: newConnType === 'GVRET_IP' ? newTcpPort : undefined,
@@ -71,9 +90,34 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
     if (onConnectDevice) {
       onConnectDevice(newConn);
     } else {
-      setConnections(prev => [...prev.map(c => ({ ...c, status: 'Disconnected' as const })), newConn]);
+      setConnections(prev => [...prev, newConn]);
     }
     setNewConnName('');
+  };
+
+  const handleAddDualBusWiCAN = () => {
+    const channels = createDualBusWiCANChannels();
+    const newConn: ConnectionConfig = {
+      id: 'conn-wican-dual-' + Date.now(),
+      name: 'WiCAN Pro Dual-Bus',
+      type: 'GVRET_IP',
+      status: 'Connected',
+      baudRate: 500000,
+      canFdEnabled: true,
+      dataBitrate: 2000000,
+      buses: channels,
+      port: `${newIpAddress || '192.168.4.1'}:${newTcpPort || 23}`,
+      ipAddress: newIpAddress || '192.168.4.1',
+      tcpPort: newTcpPort || 23,
+      isLogging: true,
+      deviceFamily: 'WiCAN',
+      deviceModel: 'WiCAN Pro (1× Classic CAN + 1× CAN FD)',
+    };
+    if (onConnectDevice) {
+      onConnectDevice(newConn);
+    } else {
+      setConnections(prev => [...prev, newConn]);
+    }
   };
 
   const handleConnectToggle = (id: string) => {
@@ -89,10 +133,7 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
     } else if (onConnectDevice) {
       onConnectDevice({ ...target, status: 'Connected' });
     } else {
-      setConnections(prev => prev.map(c => ({
-        ...c,
-        status: c.id === id ? 'Connected' : 'Disconnected'
-      })));
+      setConnections(prev => prev.map(c => c.id === id ? { ...c, status: 'Connected' } : c));
     }
   };
 
@@ -102,7 +143,7 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
     } else {
       setConnections(prev => {
         const filtered = prev.filter(c => c.ipAddress !== newConn.ipAddress && c.id !== newConn.id);
-        return [newConn, ...filtered.map(c => ({ ...c, status: 'Disconnected' as const }))];
+        return [{ ...newConn, status: 'Connected' as const }, ...filtered];
       });
     }
   };
@@ -172,29 +213,45 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
             <div className="space-y-6">
               {/* Active Connections List */}
               <div className="space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Configured Interfaces</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Configured Interfaces</h3>
+                  <span className="font-mono text-[11px] text-muted">
+                    {globalBuses.length} global bus{globalBuses.length === 1 ? '' : 'es'} mapped
+                  </span>
+                </div>
                 <div className="space-y-2">
-                  {connections.map(conn => (
+                  {connections.map(conn => {
+                    const connChannels = getConnectionBuses(conn);
+                    const connGlobalBuses = globalBuses.filter(g => g.connectionId === conn.id);
+                    return (
                     <div key={conn.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background p-4">
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`size-2.5 rounded-full ${conn.status === 'Connected' ? 'animate-pulse bg-success' : 'bg-muted/40'}`} />
+                          <span className={`size-2.5 rounded-full ${conn.status === 'Connected' ? 'bg-success' : 'bg-muted/40'}`} />
                           <span className="text-sm font-bold text-foreground">{conn.name}</span>
                           <Chip size="sm" variant="secondary">
                             <Chip.Label className="font-mono">{conn.type}</Chip.Label>
                           </Chip>
-                          {conn.canFdEnabled && (
+                          {connChannels.length > 1 && (
                             <Chip size="sm" variant="soft" color="accent">
-                              <Chip.Label className="font-mono font-bold">
-                                FD {formatBitrate(conn.dataBitrate || 2000000)}
-                              </Chip.Label>
+                              <Chip.Label className="font-mono font-bold">{connChannels.length} Buses</Chip.Label>
                             </Chip>
                           )}
                         </div>
-                        <p className="mt-1 font-mono text-xs text-muted">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                          {connGlobalBuses.map(gb => (
+                            <span
+                              key={gb.globalBus}
+                              className={`rounded border px-1.5 py-0.5 font-semibold ${getBusBadgeClass(gb.globalBus, gb.canFdEnabled)} ${!gb.enabled ? 'opacity-45' : ''}`}
+                            >
+                              can{gb.globalBus}: {gb.canFdEnabled ? `FD ${formatBitrate(gb.baudRate)}/${formatBitrate(gb.dataBitrate || 2000000)}` : `Classic ${formatBitrate(gb.baudRate)}`}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="font-mono text-xs text-muted">
                           {conn.type === 'GVRET_IP'
-                            ? `Endpoint: ${conn.ipAddress || conn.port} (GVRET TCP) | ${formatBitrate(conn.baudRate)}${conn.canFdEnabled ? ` / ${formatBitrate(conn.dataBitrate || 2000000)} FD` : ''}`
-                            : `Port: ${conn.port} | Baud: ${formatBitrate(conn.baudRate)}${conn.canFdEnabled ? ` / ${formatBitrate(conn.dataBitrate || 2000000)} FD` : ''}`}
+                            ? `Endpoint: ${conn.ipAddress || conn.port} (GVRET TCP)`
+                            : `Port: ${conn.port}`}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
@@ -220,13 +277,26 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
                         )}
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               </div>
 
               {/* Add Connection Form */}
               <form onSubmit={handleAdd} className="space-y-3 rounded-lg border border-border bg-background p-4">
-                <h3 className="text-xs font-semibold text-foreground">Add Custom Interface</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-foreground">Add Custom Interface</h3>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onPress={handleAddDualBusWiCAN}
+                    className="h-7 min-h-0 gap-1.5 text-[11px]"
+                  >
+                    <Layers className="size-3.5 text-accent" />
+                    Preset: WiCAN Dual-Bus (1× Classic + 1× FD)
+                  </Button>
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <TextField name="conn-name" fullWidth value={newConnName} onChange={setNewConnName}>
                     <Label>Interface Name</Label>

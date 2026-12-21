@@ -33,6 +33,7 @@ import {
 import { FilterSidebarPanel, DiscoveredCanIdItem } from './FilterSidebarPanel';
 import { ByteContextMenu, ByteContextMenuState } from './ByteContextMenu';
 import { decodeDbcSignal, getSignalByteSpan, lengthToDlc } from '../utils/canFd';
+import { getBusBadgeClass, GlobalBusDescriptor, makeBusIdKey } from '../utils/busManager';
 
 export interface SnifferIdRow {
   id: string;
@@ -183,10 +184,11 @@ function matchSingleSearchToken(
 interface LiveSnifferViewProps {
   frames: CANFrame[];
   dbcMessages: DBCMessage[];
+  globalBuses?: GlobalBusDescriptor[];
   onSendCustomFrame: (
     id: string,
     data: number[],
-    options?: { isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
+    options?: { bus?: number; isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
   ) => void;
   onQuickBookmark?: () => void;
   onBookmarkFromFrame?: (frame: CANFrame, correlatedIds: string[]) => void;
@@ -296,6 +298,7 @@ const loadColumnPrefs = <T extends string>(key: string, defaults: Record<T, bool
 export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   frames,
   dbcMessages,
+  globalBuses = [],
   onSendCustomFrame,
   onQuickBookmark,
   onBookmarkFromFrame,
@@ -312,6 +315,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState(initialSearchTerm);
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
+  const [selectedBusFilter, setSelectedBusFilter] = useState<'all' | number>('all');
   const [highlightChanges, setHighlightChanges] = useState(true);
   const [isFilterSidebarOpen, setIsFilterSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1100 : true
@@ -677,6 +681,34 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     return count;
   }, [behaviorConfig]);
 
+  // Count frames per bus channel for the Bus Filter selector
+  const busCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (let i = 0; i < frames.length; i++) {
+      const b = frames[i].bus;
+      counts.set(b, (counts.get(b) || 0) + 1);
+    }
+    return counts;
+  }, [frames]);
+
+  const busFilterOptions = useMemo(() => {
+    const busSet = new Set<number>();
+    globalBuses.forEach(gb => busSet.add(gb.globalBus));
+    busCounts.forEach((_, b) => busSet.add(b));
+    return Array.from(busSet)
+      .sort((a, b) => a - b)
+      .map(busNum => {
+        const meta = globalBuses.find(gb => gb.globalBus === busNum);
+        const count = busCounts.get(busNum) || 0;
+        const typeTag = meta ? (meta.canFdEnabled ? 'FD' : 'Classic') : '';
+        return {
+          bus: busNum,
+          canFdEnabled: meta?.canFdEnabled,
+          label: `can${busNum}${typeTag ? ` (${typeTag})` : ''} · ${count}`,
+        };
+      });
+  }, [globalBuses, busCounts]);
+
   // SavvyLens Enhanced Search & Filtering Engine with Smart Secondary Trace Sort
   const filteredTraceEntries = useMemo(() => {
     const entries: Array<{
@@ -687,6 +719,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
     for (let i = 0; i < frames.length; i++) {
       const frame = frames[i];
+      if (selectedBusFilter !== 'all' && frame.bus !== selectedBusFilter) continue;
       const annotation = behaviorAnalysis.annotations[i];
       if (!annotation || !annotation.passesFilter) continue;
 
@@ -753,7 +786,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     });
 
     return entries;
-  }, [frames, behaviorAnalysis, filterMode, searchTokens, traceSortBy, traceSortAsc, latchedPulses, baselineMap]);
+  }, [frames, behaviorAnalysis, filterMode, selectedBusFilter, searchTokens, traceSortBy, traceSortAsc, latchedPulses, baselineMap]);
 
   const filteredFrames = useMemo(
     () => filteredTraceEntries.map(entry => entry.frame),
@@ -772,12 +805,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
     for (let i = 0; i < frames.length; i++) {
       const f = frames[i];
+      if (selectedBusFilter !== 'all' && f.bus !== selectedBusFilter) continue;
       const ann = behaviorAnalysis.annotations[i];
       if (!ann || !ann.passesFilter) continue;
 
       const idKey = normalizeCanIdKey(f.id);
       const summary = behaviorAnalysis.idSummaries.get(idKey);
-      const existing = map.get(f.id);
+      const busIdKey = makeBusIdKey(f.bus, f.id);
+      const existing = map.get(busIdKey);
 
       if (!existing) {
         const suppressedSet = new Set(ann.suppressedBytes);
@@ -789,7 +824,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           return b > oldB ? 1 : -1;
         });
 
-        map.set(f.id, {
+        map.set(busIdKey, {
           id: f.id,
           decimalId: f.decimalId,
           name: f.name,
@@ -885,11 +920,11 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       if (diff !== 0) {
         return snifferSortAsc ? diff : -diff;
       }
-      return a.decimalId - b.decimalId;
+      return a.decimalId !== b.decimalId ? a.decimalId - b.decimalId : a.bus - b.bus;
     });
 
     return list;
-  }, [frames, behaviorAnalysis, searchTokens, filterMode, snifferSortBy, snifferSortAsc]);
+  }, [frames, behaviorAnalysis, searchTokens, filterMode, selectedBusFilter, snifferSortBy, snifferSortAsc]);
 
   // Share the unique ID count with the status bar while grouped Sniffer rows are shown
   useEffect(() => {
@@ -1016,9 +1051,10 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     setNotchedBitsMap(prev => {
       const next = new Map(prev);
       aggregatedSnifferRows.forEach(row => {
-        const existing = next.get(row.id) || new Array(row.data.length).fill(0);
+        const key = makeBusIdKey(row.bus, row.id);
+        const existing = next.get(key) || new Array(row.data.length).fill(0);
         const updated = row.data.map((_, idx) => (existing[idx] || 0) | (row.changedBits[idx] || 0));
-        next.set(row.id, updated);
+        next.set(key, updated);
       });
       return next;
     });
@@ -1665,19 +1701,19 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         <div className="px-3 py-1.5 bg-surface border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
           {viewMode === 'sniffer' ? (
             <>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1.5">
                   <span className="shrink-0 whitespace-nowrap text-muted">Sort by:</span>
                   <Select
                     key="sniffer-sort"
                     aria-label="Sort grouped sniffer rows"
-                    className="w-48"
+                    className="w-56"
                     value={snifferSortBy}
                     onChange={(key) => {
                       if (key !== null) setSnifferSortBy(key as any);
                     }}
                   >
-                    <Select.Trigger className="h-7 min-h-0 px-2 font-mono text-xs">
+                    <Select.Trigger className="h-7 min-h-0 px-2 font-mono text-xs whitespace-nowrap">
                       <Select.Value />
                       <Select.Indicator className="size-3" />
                     </Select.Trigger>
@@ -1776,6 +1812,40 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
               </span>
             </>
           )}
+
+          {/* Bus Channel Filter (shared across Trace & Sniffer views) */}
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 whitespace-nowrap text-muted">Bus:</span>
+            <Select
+              aria-label="Filter by Bus Channel"
+              className="w-44"
+              value={String(selectedBusFilter)}
+              onChange={(key) => {
+                if (key === null) return;
+                const val = String(key);
+                setSelectedBusFilter(val === 'all' ? 'all' : Number(val));
+              }}
+            >
+              <Select.Trigger className="h-7 min-h-0 px-2 font-mono text-xs whitespace-nowrap">
+                <Select.Value />
+                <Select.Indicator className="size-3" />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="all" textValue={`All Buses (${frames.length})`}>
+                    All Buses ({frames.length})
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                  {busFilterOptions.map(opt => (
+                    <ListBox.Item key={opt.bus} id={String(opt.bus)} textValue={opt.label}>
+                      {opt.label}
+                      <ListBox.ItemIndicator />
+                    </ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          </div>
         </div>
 
         {/* Dynamic Display: Sniffer Mode (Grouped by ID) or Trace Mode (Virtualized Chronological Stream) */}
@@ -1810,8 +1880,9 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   </tr>
                 ) : (
                   aggregatedSnifferRows.map((row) => {
-                    const isSelected = isInspectorOpen && selectedFrame?.id === row.id;
-                    const notchedMask = notchedBitsMap.get(row.id);
+                    const rowKey = makeBusIdKey(row.bus, row.id);
+                    const isSelected = isInspectorOpen && selectedFrame?.id === row.id && selectedFrame?.bus === row.bus;
+                    const notchedMask = notchedBitsMap.get(rowKey);
                     const summary = row.behaviorSummary;
                     const latestAnn = row.latestAnnotation;
                     const suppressedSet = new Set(latestAnn?.suppressedBytes ?? []);
@@ -1827,7 +1898,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
                     return (
                       <tr
-                        key={row.id}
+                        key={rowKey}
                         onClick={() => handleSelectFrame(row.frame)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
@@ -1890,7 +1961,11 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                           </div>
                         </td>
                         <td className="py-2 px-3 align-top text-foreground font-sans font-medium">{row.name || 'Unknown'}</td>
-                        <td className="py-2 px-3 align-top text-foreground/85">can{row.bus}</td>
+                        <td className="py-2 px-3 align-top">
+                          <span className={`inline-flex rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${getBusBadgeClass(row.bus, globalBuses.find(g => g.globalBus === row.bus)?.canFdEnabled ?? row.isFd)}`}>
+                            can{row.bus}
+                          </span>
+                        </td>
                         <td
                           className="py-2 px-3 align-top text-muted tabular-nums whitespace-nowrap"
                           title={row.isFd ? `${row.data.length} bytes (CAN FD DLC ${row.rawDlc ?? lengthToDlc(row.data.length)})` : `${row.dlc} bytes`}
@@ -1951,7 +2026,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                   <div className="flex items-center space-x-1">
                                     <span className="text-[10px] text-muted/70 font-sans leading-none pb-0.5 select-none">D{bIdx + 1}</span>
                                     {pulse && (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-warning animate-ping inline-block" />
+                                      <span className="w-1.5 h-1.5 rounded-full bg-warning inline-block" />
                                     )}
                                   </div>
                                   <span className="leading-none text-xs">{hexStr}</span>
@@ -2131,7 +2206,11 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                               <span className="ml-1.5 text-xs text-muted/70 font-sans">ctx</span>
                             )}
                           </td>
-                          <td className="py-2 px-3 align-top text-foreground/85">can{frame.bus}</td>
+                          <td className="py-2 px-3 align-top">
+                            <span className={`inline-flex rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${getBusBadgeClass(frame.bus, globalBuses.find(g => g.globalBus === frame.bus)?.canFdEnabled ?? (frame.isFd || frame.data.length > 8))}`}>
+                              can{frame.bus}
+                            </span>
+                          </td>
                           <td className="py-2 px-3 align-top">
                             {frame.direction === 'TX' ? (
                               <span className="flex items-center text-warning font-bold"><ArrowUpRight className="w-3 h-3 mr-0.5" /> TX</span>
@@ -2249,7 +2328,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                                     <div className="flex items-center space-x-1">
                                       <span className="text-[10px] text-muted/70 font-sans leading-none pb-0.5 select-none">D{bIdx + 1}</span>
                                       {pulse && (
-                                        <span className="w-1.5 h-1.5 rounded-full bg-warning animate-ping inline-block" />
+                                        <span className="w-1.5 h-1.5 rounded-full bg-warning inline-block" />
                                       )}
                                     </div>
                                     <span className="leading-none text-xs">{hexStr}</span>
@@ -2499,7 +2578,12 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted">Bus / Direction:</span>
-                <span className="font-mono text-foreground/85">can{selectedFrame.bus} ({selectedFrame.direction || 'RX'})</span>
+                <span className="inline-flex items-center gap-1.5 font-mono text-foreground/85">
+                  <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getBusBadgeClass(selectedFrame.bus, globalBuses.find(g => g.globalBus === selectedFrame.bus)?.canFdEnabled ?? (selectedFrame.isFd || selectedFrame.data.length > 8))}`}>
+                    can{selectedFrame.bus}
+                  </span>
+                  <span>({selectedFrame.direction || 'RX'})</span>
+                </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted">Frame Format:</span>
@@ -3356,13 +3440,14 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
               size="sm"
               variant="secondary"
               onPress={() => onSendCustomFrame(selectedFrame.id, selectedFrame.data, {
+                bus: selectedFrame.bus,
                 isFd: selectedFrame.isFd || selectedFrame.data.length > 8,
                 brs: selectedFrame.brs,
                 esi: selectedFrame.esi,
               })}
               className="font-medium"
             >
-              Resend {selectedFrame.isFd || selectedFrame.data.length > 8 ? 'CAN FD ' : ''}Frame ({selectedFrame.id})
+              Resend {selectedFrame.isFd || selectedFrame.data.length > 8 ? 'CAN FD ' : ''}Frame ({selectedFrame.id}) on can{selectedFrame.bus}
             </Button>
           </div>
         </div>

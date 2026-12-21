@@ -1,10 +1,36 @@
-import { DetectedDevice, ConnectionConfig } from '../types';
+import { DetectedDevice, ConnectionConfig, BusChannelConfig } from '../types';
+import { createDualBusWiCANChannels } from './busManager';
 
 /**
- * Predefined hardware discovery presets for WiCAN OBD-II devices (ESP32-C3)
+ * Predefined hardware discovery presets for WiCAN OBD-II devices (ESP32-C3 / WiCAN Pro Dual-Bus)
  * running CAN-Do (SuperSuave custom firmware) or MeatPi stock firmware.
  */
-export const DEFAULT_DISCOVERABLE_DEVICES: DetectedDevice[] = [];
+export const DEFAULT_DISCOVERABLE_DEVICES: DetectedDevice[] = [
+  {
+    id: 'wican-pro-dual-ap',
+    name: 'WiCAN Pro Dual-Bus (1× Classic + 1× FD)',
+    family: 'WiCAN',
+    model: 'WiCAN Pro Dual-Channel (TWAI Classic + MCP2518FD)',
+    ipAddress: '192.168.4.1',
+    tcpPort: 23,
+    protocol: 'GVRET_IP',
+    macAddress: 'DC:54:75:FD:02:01',
+    hostname: 'wican-pro.local',
+    firmwareVersion: 'MeatPi Pro Dual-Bus v4.20',
+    rssi: -48,
+    channelCount: 2,
+    activeBitrate: 500000,
+    canFdEnabled: true,
+    dataBitrate: 2000000,
+    supportsCanFd: true,
+    secondaryBitrate: 500000,
+    buses: createDualBusWiCANChannels(),
+    status: 'Discovered',
+    batteryVoltage: 12.7,
+    lastSeenMs: Date.now(),
+    isAccessPointMode: true,
+  },
+];
 
 export interface ScanOptions {
   subnet: string; // e.g. "192.168.4" or "192.168.1"
@@ -57,19 +83,17 @@ export async function scanLocalSubnet(
     return true;
   });
 
-  const totalSteps = 24;
+  const totalSteps = 12;
   for (let i = 1; i <= totalSteps; i++) {
-    const currentIp = `${subnet}.${i * 10 > 254 ? 254 : i * 10}`;
+    const currentIp = `${subnet}.${i * 20 > 254 ? 254 : i * 20}`;
     if (onProgress) {
       onProgress(Math.round((i / totalSteps) * 100), currentIp);
     }
-    // Small scanning delay for UX feedback
-    await new Promise(res => setTimeout(res, 40));
+    await new Promise(res => setTimeout(res, 20));
   }
 
   // Include candidates matching the subnet or matching default discovery profiles
   for (const candidate of candidates) {
-    // If the candidate matches the subnet prefix or is a default AP
     if (candidate.ipAddress.startsWith(subnet) || candidate.isAccessPointMode) {
       discovered.push({
         ...candidate,
@@ -83,18 +107,22 @@ export async function scanLocalSubnet(
     if (searchWiCAN) {
       discovered.push({
         id: `wican-scan-${Date.now()}`,
-        name: `WiCAN Node (${subnet}.42)`,
+        name: `WiCAN Pro Dual-Bus (${subnet}.42)`,
         family: 'WiCAN',
-        model: 'WiCAN Wireless CAN Adapter',
+        model: 'WiCAN Pro Dual-Channel (TWAI Classic + MCP2518FD)',
         ipAddress: `${subnet}.42`,
         tcpPort: 23,
         protocol: 'GVRET_IP',
         macAddress: 'DC:54:75:EE:90:12',
-        hostname: 'wican.local',
-        firmwareVersion: 'v3.15-auto',
+        hostname: 'wican-pro.local',
+        firmwareVersion: 'MeatPi Pro Dual-Bus v4.20',
         rssi: -56,
-        channelCount: 1,
+        channelCount: 2,
         activeBitrate: 500000,
+        canFdEnabled: true,
+        dataBitrate: 2000000,
+        supportsCanFd: true,
+        buses: createDualBusWiCANChannels(),
         status: 'Discovered',
         batteryVoltage: 12.8,
         lastSeenMs: Date.now(),
@@ -129,17 +157,56 @@ export async function scanLocalSubnet(
 }
 
 /**
- * Transforms a DetectedDevice into a connected ConnectionConfig interface
+ * Transforms a DetectedDevice into a connected ConnectionConfig interface,
+ * preserving explicit per-bus configurations (e.g., Bus 0 Classic CAN + Bus 1 CAN FD).
  */
 export function createConnectionFromDevice(device: DetectedDevice): ConnectionConfig {
+  let buses: BusChannelConfig[];
+  if (device.buses && device.buses.length > 0) {
+    buses = device.buses.map((b, idx) => ({ ...b, localBusIndex: idx }));
+  } else if (device.channelCount >= 2) {
+    buses = [
+      {
+        localBusIndex: 0,
+        label: 'Classic CAN (Bus 0)',
+        enabled: true,
+        listenOnly: false,
+        baudRate: device.activeBitrate,
+        canFdEnabled: false,
+      },
+      {
+        localBusIndex: 1,
+        label: device.supportsCanFd ? 'CAN FD (Bus 1)' : 'Classic CAN (Bus 1)',
+        enabled: true,
+        listenOnly: false,
+        baudRate: device.secondaryBitrate ?? device.activeBitrate,
+        canFdEnabled: Boolean(device.supportsCanFd && device.canFdEnabled),
+        dataBitrate: device.supportsCanFd && device.canFdEnabled ? (device.dataBitrate ?? 2000000) : undefined,
+      },
+    ];
+  } else {
+    buses = [
+      {
+        localBusIndex: 0,
+        label: device.canFdEnabled ? 'CAN FD Bus' : 'Classic CAN Bus',
+        enabled: true,
+        listenOnly: false,
+        baudRate: device.activeBitrate,
+        canFdEnabled: Boolean(device.canFdEnabled),
+        dataBitrate: device.canFdEnabled ? (device.dataBitrate ?? 2000000) : undefined,
+      },
+    ];
+  }
+
   return {
     id: `conn-${device.family.toLowerCase()}-${Date.now()}`,
     name: `${device.family}: ${device.name}`,
     type: 'GVRET_IP',
     status: 'Connected',
-    baudRate: device.activeBitrate,
-    canFdEnabled: Boolean(device.canFdEnabled),
-    dataBitrate: device.dataBitrate ?? (device.canFdEnabled ? 2000000 : undefined),
+    baudRate: buses[0].baudRate,
+    canFdEnabled: buses.some(b => b.canFdEnabled),
+    dataBitrate: buses.find(b => b.canFdEnabled)?.dataBitrate ?? (device.canFdEnabled ? 2000000 : undefined),
+    buses,
     port: `${device.ipAddress}:${device.tcpPort} (${device.protocol})`,
     ipAddress: device.ipAddress,
     tcpPort: device.tcpPort,

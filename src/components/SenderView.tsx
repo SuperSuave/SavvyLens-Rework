@@ -1,21 +1,24 @@
 import React, { useState } from 'react';
 import { Send, Shuffle, RotateCcw, Zap } from 'lucide-react';
-import { Button, Card, Chip, Input, Label, ListBox, Select, Switch, TextArea, TextField } from '@heroui/react';
-import { CAN_FD_VALID_LENGTHS, lengthToDlc } from '../utils/canFd';
+import { Alert, Button, Card, Chip, Input, Label, ListBox, Select, Switch, TextArea, TextField } from '@heroui/react';
+import { CAN_FD_VALID_LENGTHS, formatBitrate, lengthToDlc } from '../utils/canFd';
+import { getBusBadgeClass, GlobalBusDescriptor } from '../utils/busManager';
 
 interface SenderViewProps {
+  globalBuses?: GlobalBusDescriptor[];
   onSendFrame: (
     id: string,
     data: number[],
-    options?: { isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
+    options?: { bus?: number; isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
   ) => void;
 }
 
 const formatBytesCsv = (bytes: number[]) =>
   bytes.map(b => (b & 0xff).toString(16).toUpperCase().padStart(2, '0')).join(', ');
 
-export const SenderView: React.FC<SenderViewProps> = ({ onSendFrame }) => {
+export const SenderView: React.FC<SenderViewProps> = ({ globalBuses = [], onSendFrame }) => {
   const [canId, setCanId] = useState('0x123');
+  const [targetBus, setTargetBus] = useState<number>(globalBuses[0]?.globalBus ?? 0);
   const [isFd, setIsFd] = useState(false);
   const [brs, setBrs] = useState(false);
   const [esi, setEsi] = useState(false);
@@ -23,6 +26,11 @@ export const SenderView: React.FC<SenderViewProps> = ({ onSendFrame }) => {
   const [dataBytes, setDataBytes] = useState('01, 02, 03, 04, 05, 06, 07, 08');
   const [intervalMs, setIntervalMs] = useState(0);
   const [sentHistory, setSentHistory] = useState<string[]>([]);
+
+  const selectedBusDesc = globalBuses.find(b => b.globalBus === targetBus) ?? globalBuses[0];
+  const effectiveBus = selectedBusDesc ? selectedBusDesc.globalBus : targetBus;
+  const firstFdBus = globalBuses.find(b => b.canFdEnabled);
+  const hasFdBusMismatch = Boolean(selectedBusDesc && !selectedBusDesc.canFdEnabled && (isFd || dlc > 8));
 
   const parseCurrentBytes = (targetLen: number): number[] => {
     const parsed = dataBytes
@@ -92,6 +100,7 @@ export const SenderView: React.FC<SenderViewProps> = ({ onSendFrame }) => {
     const effectiveEsi = effectiveFd && esi;
 
     onSendFrame(canId, bytes, {
+      bus: effectiveBus,
       isFd: effectiveFd,
       brs: effectiveBrs,
       esi: effectiveEsi,
@@ -105,7 +114,7 @@ export const SenderView: React.FC<SenderViewProps> = ({ onSendFrame }) => {
     ].filter(Boolean).join('/');
     const hexPreview = bytes.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
     setSentHistory(prev => [
-      `[${new Date().toLocaleTimeString()}] ${flagTags} ${canId} (${bytes.length}B) [${hexPreview}]`,
+      `[${new Date().toLocaleTimeString()}] can${effectiveBus} ${flagTags} ${canId} (${bytes.length}B) [${hexPreview}]`,
       ...prev.slice(0, 19),
     ]);
   };
@@ -154,11 +163,49 @@ export const SenderView: React.FC<SenderViewProps> = ({ onSendFrame }) => {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <TextField fullWidth value={canId} onChange={setCanId}>
                 <Label>CAN ID (Hex)</Label>
                 <Input className="font-mono" />
               </TextField>
+
+              <Select
+                aria-label="Target Bus Channel"
+                className="w-full"
+                value={String(effectiveBus)}
+                onChange={(key) => {
+                  if (key !== null) setTargetBus(Number(key));
+                }}
+              >
+                <Label>Target Bus Channel</Label>
+                <Select.Trigger className="font-mono">
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {globalBuses.length > 0 ? (
+                      globalBuses.map(b => {
+                        const mode = b.canFdEnabled
+                          ? `FD ${formatBitrate(b.baudRate)}/${formatBitrate(b.dataBitrate || 2000000)}`
+                          : `Classic ${formatBitrate(b.baudRate)}`;
+                        const label = `can${b.globalBus} — ${mode} · ${b.label}`;
+                        return (
+                          <ListBox.Item key={b.globalBus} id={String(b.globalBus)} textValue={label}>
+                            {label}
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        );
+                      })
+                    ) : (
+                      <ListBox.Item id="0" textValue="can0 — Classic CAN">
+                        can0 — Classic CAN
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    )}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
 
               <Select
                 className="w-full"
@@ -188,6 +235,45 @@ export const SenderView: React.FC<SenderViewProps> = ({ onSendFrame }) => {
                 </Select.Popover>
               </Select>
             </div>
+
+            {selectedBusDesc && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${getBusBadgeClass(selectedBusDesc.globalBus, selectedBusDesc.canFdEnabled)}`}>
+                  can{selectedBusDesc.globalBus}
+                </span>
+                <span className="text-muted">
+                  {selectedBusDesc.connectionName} · {selectedBusDesc.label} ·{' '}
+                  <strong className="text-foreground">
+                    {selectedBusDesc.canFdEnabled
+                      ? `CAN FD ${formatBitrate(selectedBusDesc.baudRate)} / ${formatBitrate(selectedBusDesc.dataBitrate || 2000000)}`
+                      : `Classic CAN ${formatBitrate(selectedBusDesc.baudRate)}`}
+                  </strong>
+                </span>
+              </div>
+            )}
+
+            {hasFdBusMismatch && (
+              <Alert status="warning" role="alert">
+                <Alert.Indicator />
+                <Alert.Content className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Alert.Title>CAN FD selected on Classic-only bus</Alert.Title>
+                    <Alert.Description>
+                      can{effectiveBus} ({selectedBusDesc?.label}) is configured for Classic CAN only. CAN FD frames require an FD-enabled channel.
+                    </Alert.Description>
+                  </div>
+                  {firstFdBus && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onPress={() => setTargetBus(firstFdBus.globalBus)}
+                    >
+                      Switch to can{firstFdBus.globalBus} (CAN FD)
+                    </Button>
+                  )}
+                </Alert.Content>
+              </Alert>
+            )}
 
             {/* CAN FD Flags Row */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
@@ -311,7 +397,7 @@ export const SenderView: React.FC<SenderViewProps> = ({ onSendFrame }) => {
             <div className="flex space-x-3 pt-2">
               <Button fullWidth variant="primary" onPress={handleSend}>
                 <Send className="size-4" />
-                Transmit {isFd ? 'CAN FD ' : ''}Frame Now ({dlc}B{brs ? ' • BRS' : ''})
+                Transmit {isFd ? 'CAN FD ' : ''}Frame on can{effectiveBus} ({dlc}B{brs ? ' • BRS' : ''})
               </Button>
             </div>
           </Card>

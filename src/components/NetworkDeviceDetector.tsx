@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Wifi, Radio, RefreshCw, Zap, Activity, ShieldCheck,
   AlertCircle, Gauge, Cpu, BatteryCharging, CheckCircle2, Signal
@@ -11,6 +11,8 @@ import {
   createConnectionFromDevice,
   pingDevice
 } from '../utils/deviceDetector';
+import { createDualBusWiCANChannels, getBusBadgeClass } from '../utils/busManager';
+import { formatBitrate } from '../utils/canFd';
 
 interface NetworkDeviceDetectorProps {
   connections: ConnectionConfig[];
@@ -28,6 +30,30 @@ const SUBNETS = [
 ];
 
 const QUICK_PRESETS: { label: string; device: DetectedDevice }[] = [
+  {
+    label: 'WiCAN Pro Dual-Bus (1× Classic + 1× FD)',
+    device: {
+      id: 'quick-wican-pro-dual',
+      name: 'WiCAN Pro Dual-Bus',
+      family: 'WiCAN',
+      model: 'WiCAN Pro (1× Classic CAN + 1× CAN FD)',
+      ipAddress: '192.168.4.1',
+      tcpPort: 23,
+      protocol: 'GVRET_IP',
+      macAddress: 'DC:54:75:FD:00:02',
+      hostname: 'wican-pro.local',
+      firmwareVersion: 'MeatPi Pro Dual-Bus v4.20',
+      channelCount: 2,
+      activeBitrate: 500000,
+      canFdEnabled: true,
+      dataBitrate: 2000000,
+      supportsCanFd: true,
+      buses: createDualBusWiCANChannels(),
+      status: 'Discovered',
+      lastSeenMs: Date.now(),
+      isAccessPointMode: true
+    }
+  },
   {
     label: 'WiCAN Pro FD (192.168.4.1:23)',
     device: {
@@ -148,10 +174,7 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
   const [devicePings, setDevicePings] = useState<Record<string, number>>({});
   const [isPinging, setIsPinging] = useState<Record<string, boolean>>({});
 
-  // Trigger initial network discovery on mount
-  useEffect(() => {
-    handleScan(subnet);
-  }, []);
+  // Devices are pre-seeded with DEFAULT_DISCOVERABLE_DEVICES; users trigger subnet scans on demand.
 
   const handleScan = async (targetSubnet: string) => {
     setIsScanning(true);
@@ -275,7 +298,7 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
       {isScanning && (
         <div className="flex items-center justify-between gap-3 border-b border-separator bg-background px-4 py-2.5 font-mono text-xs">
           <div className="flex items-center gap-2 text-accent">
-            <Radio className="size-4 animate-pulse" />
+            <Radio className="size-4" />
             <span>Scanning {scanningIp}:23 (GVRET over IP & mDNS probe)...</span>
           </div>
           <div className="flex w-48 items-center gap-3">
@@ -387,13 +410,24 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                       <span className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 text-foreground">
                         <Cpu className="size-3 text-accent" />
                         <span>
-                          {device.supportsCanFd
-                            ? 'CAN FD Controller (Up to 64B / 8 Mbps)'
-                            : '1x Classic CAN (ESP32-C3 TWAI • Classic Only)'}
+                          {device.buses && device.buses.length > 1
+                            ? `${device.buses.length} Independent Buses (${device.buses.filter(b => b.canFdEnabled).length}× FD, ${device.buses.filter(b => !b.canFdEnabled).length}× Classic)`
+                            : device.supportsCanFd
+                              ? 'CAN FD Controller (Up to 64B / 8 Mbps)'
+                              : '1x Classic CAN (ESP32-C3 TWAI • Classic Only)'}
                         </span>
                       </span>
 
-                      {device.supportsCanFd ? (
+                      {device.buses && device.buses.length > 1 ? (
+                        device.buses.map(ch => (
+                          <span
+                            key={ch.localBusIndex}
+                            className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${getBusBadgeClass(ch.localBusIndex, ch.canFdEnabled)}`}
+                          >
+                            Bus {ch.localBusIndex}: {ch.canFdEnabled ? `CAN FD ${formatBitrate(ch.baudRate)}/${formatBitrate(ch.dataBitrate || 2000000)}` : `Classic ${formatBitrate(ch.baudRate)}`}
+                          </span>
+                        ))
+                      ) : device.supportsCanFd ? (
                         <Chip size="sm" variant="soft" color="accent">
                           <Chip.Label className="font-mono font-bold">CAN FD Ready</Chip.Label>
                         </Chip>
@@ -409,13 +443,15 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                         </Chip>
                       )}
 
-                      <span className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-foreground">
-                        <Gauge className="size-3 text-warning" />
-                        <span>
-                          {device.activeBitrate / 1000}k
-                          {device.canFdEnabled && device.dataBitrate ? ` / ${device.dataBitrate / 1000000}M FD` : ' bps'}
+                      {(!device.buses || device.buses.length <= 1) && (
+                        <span className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-foreground">
+                          <Gauge className="size-3 text-warning" />
+                          <span>
+                            {device.activeBitrate / 1000}k
+                            {device.canFdEnabled && device.dataBitrate ? ` / ${device.dataBitrate / 1000000}M FD` : ' bps'}
+                          </span>
                         </span>
-                      </span>
+                      )}
 
                       {device.batteryVoltage && (
                         <span className="flex items-center gap-1 rounded border border-success/30 bg-success-soft px-2 py-0.5 font-mono text-success-soft-foreground">

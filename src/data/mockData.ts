@@ -1,18 +1,45 @@
 import { DBCMessage, CANFrame, ScriptItem, ConnectionConfig } from '../types';
 import { lengthToDlc } from '../utils/canFd';
+import { createDualBusWiCANChannels, makeBusIdKey } from '../utils/busManager';
 
 export const INITIAL_CONNECTIONS: ConnectionConfig[] = [
   {
-    id: 'conn-socketcan-01',
-    name: 'can0 (SocketCAN FD)',
-    type: 'SocketCAN',
+    id: 'conn-wican-dual-01',
+    name: 'WiCAN Pro Dual-Bus',
+    type: 'GVRET_IP',
     status: 'Disconnected',
     baudRate: 500000,
     canFdEnabled: true,
     dataBitrate: 2000000,
-    port: 'can0',
-    isLogging: false
-  }
+    buses: createDualBusWiCANChannels(),
+    port: '192.168.4.1:23 (GVRET_IP)',
+    ipAddress: '192.168.4.1',
+    tcpPort: 23,
+    isLogging: false,
+    deviceFamily: 'WiCAN',
+    deviceModel: 'WiCAN Pro (1× Classic CAN + 1× CAN FD)',
+    firmwareVersion: 'MeatPi Pro Dual-Bus v4.20',
+  },
+  {
+    id: 'conn-socketcan-02',
+    name: 'SocketCAN Body Bus',
+    type: 'SocketCAN',
+    status: 'Disconnected',
+    baudRate: 125000,
+    canFdEnabled: false,
+    buses: [
+      {
+        localBusIndex: 0,
+        label: 'Body / Comfort CAN',
+        enabled: true,
+        listenOnly: false,
+        baudRate: 125000,
+        canFdEnabled: false,
+      },
+    ],
+    port: 'can2',
+    isLogging: false,
+  },
 ];
 
 export const INITIAL_DBC_MESSAGES: DBCMessage[] = [
@@ -150,7 +177,7 @@ export function generateInitialCANFrames(): CANFrame[] {
 
     addFrame('0x201', 513, 'ECM_Engine_Status', ecmData, currentTime);
 
-    // 2. ADAS Radar Targets CAN FD Frame (16 bytes, BRS enabled, every 3rd cycle)
+    // 2. ADAS Radar Targets CAN FD Frame (16 bytes, BRS enabled, Bus 1 CAN FD)
     if (cycle % 3 === 0) {
       const dist1Raw = 640 + cycle * 4; // 32.0m+
       const dist2Raw = 1420 - cycle * 6; // 71.0m-
@@ -176,33 +203,37 @@ export function generateInitialCANFrames(): CANFrame[] {
         (crc16 >> 8) & 0xFF       // D16: Radar_CRC16 MSB
       ];
       addFrame('0x2A0', 672, 'ADAS_Radar_Targets_FD', fdData, currentTime + 0.003, {
+        bus: 1,
         isFd: true,
         brs: true,
         esi: false
       });
     }
 
-    // 3. SAS Steering Angle (40ms period)
+    // 3. SAS Steering Angle (40ms period on Bus 0 Classic, plus gatewayed copy on Bus 1)
     if (cycle % 2 === 0) {
       steeringAngle += (cycle % 4 === 0 ? 3 : -2);
       const sasData = [steeringAngle & 0xFF, (steeringAngle >> 8) & 0xFF, 0x24, 0x00, 0x00, 0x00, 0x00, 0x88];
-      addFrame('0x156', 342, 'SAS_Steering_Angle', sasData, currentTime + 0.004);
+      addFrame('0x156', 342, 'SAS_Steering_Angle', sasData, currentTime + 0.004, { bus: 0 });
+      if (cycle % 4 === 0) {
+        addFrame('0x156', 342, 'SAS_Steering_Angle', sasData, currentTime + 0.005, { bus: 1 });
+      }
     }
 
-    // 4. Wheel speeds (40ms period)
+    // 4. Wheel speeds (40ms period on Bus 0 Classic)
     if (cycle % 2 === 1) {
       const spd = Math.floor(rpm / 55);
       const absData = [spd, spd, spd, spd, 0x01, 0x00, 0x00, (spd ^ 0xFE) & 0xFF];
-      addFrame('0x320', 800, 'ABS_Wheel_Speeds', absData, currentTime + 0.007);
+      addFrame('0x320', 800, 'ABS_Wheel_Speeds', absData, currentTime + 0.007, { bus: 0 });
     }
 
-    // 5. Correlated Brake Event + ISO-TP CAN FD VIN Response at cycle 9
+    // 5. Correlated Brake Event (Bus 0) + ISO-TP CAN FD VIN Response (Bus 1) at cycle 9
     if (cycle === 9) {
       const brakeData = [0x01, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x00, 0xAA];
-      addFrame('0x0A0', 160, 'BCM_Brake_Actuator', brakeData, currentTime + 0.002);
+      addFrame('0x0A0', 160, 'BCM_Brake_Actuator', brakeData, currentTime + 0.002, { bus: 0 });
 
       const tcmData = [gear, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F];
-      addFrame('0x1F5', 501, 'TCM_Transmission_State', tcmData, currentTime + 0.008);
+      addFrame('0x1F5', 501, 'TCM_Transmission_State', tcmData, currentTime + 0.008, { bus: 0 });
 
       // ISO 15765-2 CAN FD Extended Single Frame (PCI 0x00, SF_DL = 0x14 (20 bytes), 62 F1 90 + 17-char VIN)
       const vinAscii = Array.from('KM8K53AG8PU001234').map(c => c.charCodeAt(0));
@@ -213,16 +244,17 @@ export function generateInitialCANFrames(): CANFrame[] {
         0xAA, 0xAA              // Padding to 24-byte CAN FD DLC 12
       ];
       addFrame('0x7E8', 0x7E8, 'UDS_ECU_Resp_FD', isoTpFdData, currentTime + 0.011, {
+        bus: 1,
         isFd: true,
         brs: true,
         esi: false
       });
     }
 
-    // 6. Body Lighting frame (periodic 100ms)
+    // 6. Body Lighting frame (periodic 100ms on Bus 0 Classic)
     if (cycle % 5 === 0) {
       const bcmData = [0x04, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
-      addFrame('0x480', 1152, 'BCM_Lighting_Doors', bcmData, currentTime + 0.012);
+      addFrame('0x480', 1152, 'BCM_Lighting_Doors', bcmData, currentTime + 0.012, { bus: 0 });
     }
   }
 
@@ -232,30 +264,32 @@ export function generateInitialCANFrames(): CANFrame[] {
     name: string,
     data: number[],
     ts: number,
-    fdOpts?: { isFd?: boolean; brs?: boolean; esi?: boolean }
+    opts?: { bus?: number; isFd?: boolean; brs?: boolean; esi?: boolean }
   ) {
-    const prev = lastPayloads[id];
+    const bus = opts?.bus ?? 0;
+    const key = makeBusIdKey(bus, id);
+    const prev = lastPayloads[key];
     const isNewId = !prev;
     const changedBytes = data.map((b, i) => !prev || prev[i] !== b);
     const changedBits = data.map((b, i) => prev ? (((prev[i] ?? 0) ^ b) & 0xFF) : 0);
-    lastPayloads[id] = [...data];
+    lastPayloads[key] = [...data];
 
-    const isFd = Boolean(fdOpts?.isFd || data.length > 8);
+    const isFd = Boolean(opts?.isFd || data.length > 8);
 
     frames.push({
       id,
       decimalId,
       name,
       timestamp: Number(ts.toFixed(3)),
-      bus: 0,
+      bus,
       dlc: data.length,
       rawDlc: lengthToDlc(data.length),
       isFd,
-      brs: Boolean(fdOpts?.brs),
-      esi: Boolean(fdOpts?.esi),
+      brs: Boolean(opts?.brs),
+      esi: Boolean(opts?.esi),
       data,
       ascii: data.map(b => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join(''),
-      count: frames.filter(f => f.id === id).length + 1,
+      count: frames.filter(f => f.id === id && f.bus === bus).length + 1,
       direction: 'RX',
       changedBytes,
       changedBits,

@@ -10,6 +10,7 @@ import {
   type GvretTcpDataEvent,
   type GvretTxFrameInput,
 } from './gvretProtocol';
+import { buildGvretSetBusParamsBytes } from './busManager';
 
 export interface PluginListenerHandle {
   remove: () => Promise<void> | void;
@@ -120,6 +121,16 @@ export class LiveHardwareStreamer {
   }
 
   private describeSpeed(): string {
+    if (this.connection.buses && this.connection.buses.length > 1) {
+      return this.connection.buses
+        .map(ch => {
+          const speed = ch.canFdEnabled
+            ? `FD ${formatBitrate(ch.baudRate)}/${formatBitrate(ch.dataBitrate || 2000000)}`
+            : `Classic ${formatBitrate(ch.baudRate)}`;
+          return `ch${ch.localBusIndex}: ${speed}${ch.enabled ? '' : ' [off]'}`;
+        })
+        .join(', ');
+    }
     if (this.connection.canFdEnabled) {
       const dataSpeed = formatBitrate(this.connection.dataBitrate || 2000000);
       return `${formatBitrate(this.connection.baudRate)} / ${dataSpeed} CAN FD`;
@@ -147,6 +158,8 @@ export class LiveHardwareStreamer {
       void this.startTcpAndroid(ip, port);
     } else if (shouldUseElectronNativeTcp(this.connection, isElectron)) {
       void this.startTcpElectron(ip, port);
+    } else if (this.connection.type !== 'GVRET_IP') {
+      this.onError(`${this.connection.name} (${this.connection.type}) is in browser standby mode. Use Desktop/Android or GVRET_IP for live hardware I/O.`);
     } else {
       this.startWebSocket(ip, port);
     }
@@ -243,6 +256,14 @@ export class LiveHardwareStreamer {
       const handshake = buildGvretHandshakeBytes();
       await this.tcpPlugin.send({ data: encodeBase64(handshake) });
 
+      // Configure per-bus Classic CAN / CAN FD parameters only when explicit bus channels exist
+      if (this.connection.buses && this.connection.buses.length > 0) {
+        const busParams = buildGvretSetBusParamsBytes(this.connection.buses);
+        if (busParams.length > 0) {
+          await this.tcpPlugin.send({ data: encodeBase64(busParams) });
+        }
+      }
+
       if (this.keepAliveIntervalMs > 0) {
         const keepAliveBase64 = encodeBase64(buildGvretKeepAliveBytes());
         this.keepAliveTimer = setInterval(() => {
@@ -324,6 +345,14 @@ export class LiveHardwareStreamer {
       const handshake = buildGvretHandshakeBytes();
       await electronAPI.sendTcp(handshake);
 
+      // Configure per-bus Classic CAN / CAN FD parameters only when explicit bus channels exist
+      if (this.connection.buses && this.connection.buses.length > 0) {
+        const busParams = buildGvretSetBusParamsBytes(this.connection.buses);
+        if (busParams.length > 0) {
+          await electronAPI.sendTcp(busParams);
+        }
+      }
+
       if (this.keepAliveIntervalMs > 0) {
         const keepAliveBytes = buildGvretKeepAliveBytes();
         this.keepAliveTimer = setInterval(() => {
@@ -360,6 +389,12 @@ export class LiveHardwareStreamer {
         if (this.connection.type === 'GVRET_IP' && this.ws && this.ws.readyState === WebSocket.OPEN) {
           try {
             this.ws.send(buildGvretHandshakeBytes());
+            if (this.connection.buses && this.connection.buses.length > 0) {
+              const busParams = buildGvretSetBusParamsBytes(this.connection.buses);
+              if (busParams.length > 0) {
+                this.ws.send(busParams);
+              }
+            }
           } catch {
             // Ignore handshake send errors on JSON-only WebSocket bridges
           }

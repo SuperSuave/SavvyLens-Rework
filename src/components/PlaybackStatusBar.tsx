@@ -3,9 +3,11 @@ import { Play, Pause, RotateCcw, FastForward, Rewind, Shield } from 'lucide-reac
 import { Button } from '@heroui/react';
 import { ConnectionConfig, CANFrame } from '../types';
 import { formatBitrate } from '../utils/canFd';
+import { buildGlobalBusMap, GlobalBusDescriptor } from '../utils/busManager';
 
 interface PlaybackStatusBarProps {
   connections: ConnectionConfig[];
+  globalBuses?: GlobalBusDescriptor[];
   isCapturing: boolean;
   setIsCapturing: (val: boolean) => void;
   frameCount: number;
@@ -24,6 +26,7 @@ interface PlaybackStatusBarProps {
 
 export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   connections,
+  globalBuses,
   isCapturing,
   setIsCapturing,
   frameCount,
@@ -39,8 +42,19 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   onJumpToStart,
   onJumpToEnd
 }) => {
-  const activeConn = connections.find(c => c.status === 'Connected') || connections[0];
-  const isConnected = activeConn?.status === 'Connected';
+  const connectedConns = connections.filter(c => c.status === 'Connected');
+  const activeConn = connectedConns[0] || connections[0];
+  const isConnected = connectedConns.length > 0;
+  const buses = globalBuses ?? buildGlobalBusMap(connections);
+  const onlineBusCount = buses.filter(b => b.connectionStatus === 'Connected' && b.enabled).length;
+  const compactBusSummary = buses
+    .slice(0, 2)
+    .map(b =>
+      b.canFdEnabled
+        ? `can${b.globalBus}:FD ${formatBitrate(b.dataBitrate || 2000000).replace('bps', '')}`
+        : `can${b.globalBus}:${formatBitrate(b.baudRate).replace('bps', '')}`
+    )
+    .join(' · ');
 
   const minTime = frames.length > 0 ? frames[0].timestamp : 0;
   const maxTime = frames.length > 0 ? frames[frames.length - 1].timestamp : 0;
@@ -65,19 +79,27 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
       {/* Left connection & status */}
       <div className="flex min-w-[240px] items-center gap-4">
         <div className="flex items-center gap-2">
-          <span className={`size-2.5 rounded-full ${isConnected ? 'bg-success' : 'bg-danger'}`} />
-          <span className="max-w-[120px] truncate font-semibold text-foreground">{activeConn ? activeConn.name : 'No Connection'}</span>
+          <span className={`size-2.5 shrink-0 rounded-full ${isConnected ? 'bg-success' : 'bg-danger'}`} />
+          <span className="max-w-[140px] truncate font-semibold text-foreground">
+            {connectedConns.length > 1
+              ? `${connectedConns.length} Interfaces`
+              : activeConn
+                ? activeConn.name
+                : 'No Connection'}
+          </span>
         </div>
         <span className="h-4 w-px bg-border" />
-        <div className="whitespace-nowrap font-mono text-muted">
-          Bitrate:{' '}
+        <div
+          className="hidden whitespace-nowrap font-mono text-muted xl:block"
+          title={buses.map(b => `can${b.globalBus}: ${b.label} (${b.canFdEnabled ? `FD ${formatBitrate(b.baudRate)}/${formatBitrate(b.dataBitrate || 2000000)}` : formatBitrate(b.baudRate)})`).join('\n')}
+        >
+          Buses:{' '}
           <span className="font-medium text-foreground">
-            {activeConn
-              ? activeConn.canFdEnabled
-                ? `${formatBitrate(activeConn.baudRate)} / ${formatBitrate(activeConn.dataBitrate || 2000000)} FD`
-                : formatBitrate(activeConn.baudRate)
-              : '500 kbps'}
+            {onlineBusCount > 0 ? `${onlineBusCount} online` : `${buses.length} cfg`}
           </span>
+          {compactBusSummary && (
+            <span className="ml-1.5 text-[10px] text-muted">({compactBusSummary}{buses.length > 2 ? '…' : ''})</span>
+          )}
         </div>
         <span className="h-4 w-px bg-border" />
         <div className="whitespace-nowrap font-mono text-muted">

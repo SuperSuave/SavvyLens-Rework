@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -25,9 +25,30 @@ import { PlaybackStatusBar } from './components/PlaybackStatusBar';
 import { LiveHardwareStreamer } from './utils/liveCapture';
 import { lengthToDlc, snapToValidCanFdLength } from './utils/canFd';
 import { INITIAL_CONNECTIONS, INITIAL_DBC_MESSAGES, generateInitialCANFrames } from './data/mockData';
-import { CANFrame, ConnectionConfig, DBCMessage, ScriptItem, Bookmark, CANMessageTrigger } from './types';
+import {
+  buildGlobalBusMap,
+  evaluateBridgeRules,
+  getConnectionBuses,
+  makeBusIdKey,
+  mapRxLocalBusToGlobal,
+  resolveTxBusRoute,
+} from './utils/busManager';
+import { BridgeRule, CANFrame, ConnectionConfig, DBCMessage, ScriptItem, Bookmark, CANMessageTrigger } from './types';
 
 const INITIAL_CAN_TRIGGERS: CANMessageTrigger[] = [];
+
+const INITIAL_BRIDGE_RULES: BridgeRule[] = [
+  {
+    id: 'rule-default-01',
+    sourceBus: 0,
+    destBus: 1,
+    idFilter: '0x156',
+    action: 'Forward',
+    bidirectional: false,
+    enabled: false,
+    forwardedCount: 0,
+  },
+];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('sniffer');
@@ -36,9 +57,16 @@ export default function App() {
   const [dbcMessages, setDbcMessages] = useState<DBCMessage[]>(INITIAL_DBC_MESSAGES);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [canTriggers, setCanTriggers] = useState<CANMessageTrigger[]>(INITIAL_CAN_TRIGGERS);
+  const [bridgeRules, setBridgeRules] = useState<BridgeRule[]>(INITIAL_BRIDGE_RULES);
   const [snifferFilterTerm, setSnifferFilterTerm] = useState('');
   const [snifferUniqueIdCount, setSnifferUniqueIdCount] = useState<number | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
+
+  const globalBuses = useMemo(() => buildGlobalBusMap(connections), [connections]);
+  const connectionsRef = useRef(connections);
+  connectionsRef.current = connections;
+  const bridgeRulesRef = useRef(bridgeRules);
+  bridgeRulesRef.current = bridgeRules;
   const [isConnModalOpen, setIsConnModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -62,13 +90,13 @@ export default function App() {
   const [messageRate, setMessageRate] = useState<number>(0);
   const frameCountWindowRef = useRef<{ count: number; lastTime: number }>({ count: 0, lastTime: Date.now() });
 
-  // O(1) Last Frame Lookup Map by CAN ID (eliminates O(N) array clone and reverse search)
+  // O(1) Last Frame Lookup Map keyed by composite (bus, CAN ID)
   const lastFrameByIdRef = useRef<Map<string, CANFrame>>(new Map());
 
   // Populate O(1) map from initial frames
   useEffect(() => {
     frames.forEach(f => {
-      lastFrameByIdRef.current.set(f.id.toLowerCase(), f);
+      lastFrameByIdRef.current.set(makeBusIdKey(f.bus, f.id), f);
     });
   }, []);
 
@@ -265,7 +293,7 @@ export default function App() {
       data[0] = expectedByte;
     }
 
-    const lastMatch = lastFrameByIdRef.current.get(trigger.canId.toLowerCase());
+    const lastMatch = lastFrameByIdRef.current.get(makeBusIdKey(0, trigger.canId));
     const changedBytes = data.map((b, i) => !lastMatch || lastMatch.data[i] !== b);
     const changedBits = data.map((b, i) => lastMatch ? (((lastMatch.data[i] ?? 0) ^ b) & 0xFF) : 0);
 
@@ -290,7 +318,7 @@ export default function App() {
       isNewId: !lastMatch
     };
 
-    lastFrameByIdRef.current.set(simFrame.id.toLowerCase(), simFrame);
+    lastFrameByIdRef.current.set(makeBusIdKey(simFrame.bus, simFrame.id), simFrame);
     frameCountWindowRef.current.count += 1;
 
     setFrames(prev => {
@@ -416,66 +444,169 @@ export default function App() {
     }
   };
 
-  const activeStreamerRef = useRef<LiveHardwareStreamer | null>(null);
+  const activeStreamersRef = useRef<Map<string, LiveHardwareStreamer>>(new Map());
 
-  // Live hardware streaming when isCapturing is active and device is connected
+  // Non-recursive bridge router: forwards matching RX/TX frames across global buses
+  const forwardFrameThroughBridge = useCallback((sourceFrame: CANFrame) => {
+    const targets = evaluateBridgeRules(sourceFrame, bridgeRulesRef.current);
+    if (targets.length === 0) return;
+
+    const currentConns = connectionsRef.current;
+    const forwardedCounts = new Map<string, number>();
+    const bridgedFrames: CANFrame[] = [];
+
+    for (const target of targets) {
+      const route = resolveTxBusRoute(currentConns, target.destBus, sourceFrame.isFd || sourceFrame.data.length > 8);
+      if (route && !route.channel.enabled) continue;
+
+      const destKey = makeBusIdKey(target.destBus, sourceFrame.id);
+      const lastDestMatch = lastFrameByIdRef.current.get(destKey);
+      const bridgedFrame: CANFrame = {
+        ...sourceFrame,
+        bus: target.destBus,
+        direction: 'TX',
+        name: sourceFrame.name
+          ? `${sourceFrame.name} [Bridge]`
+          : `Bridged_can${sourceFrame.bus}→can${target.destBus}`,
+        timestamp: Number((sourceFrame.timestamp + 0.001).toFixed(4)),
+        count: lastDestMatch ? lastDestMatch.count + 1 : 1,
+        prevData: lastDestMatch ? lastDestMatch.data : undefined,
+        changedBytes: sourceFrame.data.map((b, i) => !lastDestMatch || lastDestMatch.data[i] !== b),
+        changedBits: sourceFrame.data.map((b, i) => lastDestMatch ? (((lastDestMatch.data[i] ?? 0) ^ b) & 0xFF) : 0),
+        isNewId: !lastDestMatch,
+      };
+
+      lastFrameByIdRef.current.set(destKey, bridgedFrame);
+      frameCountWindowRef.current.count += 1;
+      bridgedFrames.push(bridgedFrame);
+      forwardedCounts.set(target.ruleId, (forwardedCounts.get(target.ruleId) || 0) + 1);
+
+      if (route) {
+        const destStreamer = activeStreamersRef.current.get(route.connection.id);
+        if (destStreamer) {
+          void destStreamer.sendFrame({
+            id: sourceFrame.decimalId,
+            bus: route.localBusIndex,
+            data: sourceFrame.data,
+            isExtended: sourceFrame.decimalId > 0x7ff,
+            isFd: Boolean(sourceFrame.isFd || sourceFrame.data.length > 8),
+            brs: Boolean(sourceFrame.brs),
+            esi: Boolean(sourceFrame.esi),
+          });
+        }
+      }
+    }
+
+    if (bridgedFrames.length > 0) {
+      setFrames(prev => {
+        const next = [...prev, ...bridgedFrames];
+        return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
+      });
+      setBridgeRules(prev =>
+        prev.map(rule => {
+          const inc = forwardedCounts.get(rule.id);
+          return inc ? { ...rule, forwardedCount: (rule.forwardedCount || 0) + inc } : rule;
+        })
+      );
+    }
+  }, [bufferLimit]);
+
+  const forwardFrameThroughBridgeRef = useRef(forwardFrameThroughBridge);
+  forwardFrameThroughBridgeRef.current = forwardFrameThroughBridge;
+
+  // Live multi-interface hardware streaming when isCapturing is active
   useEffect(() => {
-    if (!isCapturing) return;
+    const streamers = activeStreamersRef.current;
 
-    const connectedConn = connections.find(c => c.status === 'Connected');
-    if (!connectedConn) {
+    if (!isCapturing) {
+      streamers.forEach(s => s.stop());
+      streamers.clear();
+      return;
+    }
+
+    const connectedConns = connections.filter(c => c.status === 'Connected');
+    if (connectedConns.length === 0) {
+      streamers.forEach(s => s.stop());
+      streamers.clear();
       setIsCapturing(false);
       showToast('SavvyLens: Cannot start capture. No active hardware connection.');
       return;
     }
 
-    const streamer = new LiveHardwareStreamer(
-      connectedConn,
-      (newFrame) => {
-        const lastMatch = lastFrameByIdRef.current.get(newFrame.id.toLowerCase());
-        const changedBytes = newFrame.data.map((b, i) => !lastMatch || lastMatch.data[i] !== b);
-        const changedBits = newFrame.data.map((b, i) => lastMatch ? ((lastMatch.data[i] ^ b) & 0xFF) : 0);
-        
-        const enhancedFrame: CANFrame = {
-          ...newFrame,
-          count: lastMatch ? lastMatch.count + 1 : 1,
-          changedBytes,
-          changedBits,
-          prevData: lastMatch ? lastMatch.data : undefined,
-          isNewId: !lastMatch
-        };
-
-        lastFrameByIdRef.current.set(enhancedFrame.id.toLowerCase(), enhancedFrame);
-        frameCountWindowRef.current.count += 1;
-
-        setFrames(prev => {
-          const next = [...prev, enhancedFrame];
-          return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
-        });
-
-        evaluateFrameForTriggersRef.current(enhancedFrame);
-      },
-      (msg) => {
-        showToast(msg);
+    const activeIds = new Set(connectedConns.map(c => c.id));
+    for (const [connId, streamer] of streamers.entries()) {
+      if (!activeIds.has(connId)) {
+        streamer.stop();
+        streamers.delete(connId);
       }
-    );
+    }
 
-    activeStreamerRef.current = streamer;
-    streamer.start();
+    for (const conn of connectedConns) {
+      if (streamers.has(conn.id)) continue;
+      const streamer = new LiveHardwareStreamer(
+        conn,
+        (newFrame) => {
+          const latestConns = connectionsRef.current;
+          const latestConn = latestConns.find(c => c.id === conn.id) || conn;
+          const localChannels = getConnectionBuses(latestConn);
+          const channel = localChannels.find(ch => ch.localBusIndex === newFrame.bus);
+          if (channel && !channel.enabled) return;
+
+          const globalBus = mapRxLocalBusToGlobal(latestConns, conn.id, newFrame.bus);
+          const lookupKey = makeBusIdKey(globalBus, newFrame.id);
+          const lastMatch = lastFrameByIdRef.current.get(lookupKey);
+          const changedBytes = newFrame.data.map((b, i) => !lastMatch || lastMatch.data[i] !== b);
+          const changedBits = newFrame.data.map((b, i) => lastMatch ? ((lastMatch.data[i] ^ b) & 0xFF) : 0);
+
+          const enhancedFrame: CANFrame = {
+            ...newFrame,
+            bus: globalBus,
+            count: lastMatch ? lastMatch.count + 1 : 1,
+            changedBytes,
+            changedBits,
+            prevData: lastMatch ? lastMatch.data : undefined,
+            isNewId: !lastMatch
+          };
+
+          lastFrameByIdRef.current.set(lookupKey, enhancedFrame);
+          frameCountWindowRef.current.count += 1;
+
+          setFrames(prev => {
+            const next = [...prev, enhancedFrame];
+            return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
+          });
+
+          evaluateFrameForTriggersRef.current(enhancedFrame);
+          forwardFrameThroughBridgeRef.current(enhancedFrame);
+        },
+        (msg) => {
+          showToast(msg);
+        }
+      );
+
+      streamers.set(conn.id, streamer);
+      streamer.start();
+    }
 
     return () => {
-      streamer.stop();
-      if (activeStreamerRef.current === streamer) {
-        activeStreamerRef.current = null;
-      }
+      // Stop streamers on unmount or when capture stops via dependency cleanup
     };
   }, [isCapturing, bufferLimit, connections]);
 
-  // Handle Transmitting Classic CAN or CAN FD Frame with SavvyLens Bit & Byte Change Tracking
+  // Ensure all streamers stop cleanly on component unmount
+  useEffect(() => {
+    const streamers = activeStreamersRef.current;
+    return () => {
+      streamers.forEach(s => s.stop());
+      streamers.clear();
+    };
+  }, []);
+
+  // Handle Transmitting Classic CAN or CAN FD Frame with per-bus routing and SavvyLens Bit & Byte Change Tracking
   const handleSendCustomFrame = (
     id: string,
     data: number[],
-    options?: { isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
+    options?: { bus?: number; isFd?: boolean; brs?: boolean; esi?: boolean; intervalMs?: number }
   ) => {
     const cleanHex = id.trim().replace(/^0x/i, '');
     const decId = parseInt(cleanHex, 16) || 0;
@@ -485,9 +616,18 @@ export default function App() {
     const isFd = Boolean(options?.isFd || data.length > 8);
     const brs = Boolean(options?.brs);
     const esi = Boolean(options?.esi);
+    const requestedBus = options?.bus ?? 0;
 
-    // O(1) Lookup of previous frame with identical ID
-    const lastMatchingFrame = lastFrameByIdRef.current.get(normalizedId.toLowerCase());
+    const route = resolveTxBusRoute(connectionsRef.current, requestedBus, isFd);
+    const effectiveBus = route ? route.globalBus : requestedBus;
+
+    if (route?.fdMismatchWarning) {
+      showToast(`SavvyLens Warning: ${route.fdMismatchWarning}`);
+    }
+
+    // O(1) Lookup of previous frame with identical (bus, ID)
+    const busIdKey = makeBusIdKey(effectiveBus, normalizedId);
+    const lastMatchingFrame = lastFrameByIdRef.current.get(busIdKey);
 
     const isNewId = !lastMatchingFrame;
     const changedBytes = data.map((byte, idx) => {
@@ -506,7 +646,7 @@ export default function App() {
       decimalId: decId,
       name: isNewId ? (isFd ? 'TX_New_FD_Frame' : 'TX_New_Frame') : (isFd ? 'Manual_TX_FD_Frame' : 'Manual_TX_Frame'),
       timestamp: prevFrames.length > 0 ? prevFrames[prevFrames.length - 1].timestamp + 0.01 : 100.0,
-      bus: 0,
+      bus: effectiveBus,
       dlc: data.length,
       rawDlc: lengthToDlc(data.length),
       isFd,
@@ -522,25 +662,31 @@ export default function App() {
       isNewId
     };
 
-    lastFrameByIdRef.current.set(newFrame.id.toLowerCase(), newFrame);
+    lastFrameByIdRef.current.set(busIdKey, newFrame);
     frameCountWindowRef.current.count += 1;
 
     setFrames(prev => {
       const next = [...prev, newFrame];
       return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
     });
-    if (activeStreamerRef.current) {
-      void activeStreamerRef.current.sendFrame({
-        id: decId,
-        bus: 0,
-        data,
-        isExtended: decId > 0x7ff,
-        isFd,
-        brs,
-        esi,
-      });
+
+    if (route) {
+      const targetStreamer = activeStreamersRef.current.get(route.connection.id);
+      if (targetStreamer) {
+        void targetStreamer.sendFrame({
+          id: decId,
+          bus: route.localBusIndex,
+          data,
+          isExtended: decId > 0x7ff,
+          isFd,
+          brs,
+          esi,
+        });
+      }
     }
+
     evaluateFrameForTriggers(newFrame);
+    forwardFrameThroughBridge(newFrame);
 
     // Check SavvyLens Auto-Arm Trigger conditions
     if (autoArmRef.current.enabled) {
@@ -557,6 +703,48 @@ export default function App() {
       }
     }
   };
+
+  // Inject a simulated RX frame on a chosen global bus to test CAN Bridge routing rules
+  const handleInjectBridgeTestFrame = useCallback((bus: number, idHex: string) => {
+    const cleanHex = idHex.trim().replace(/^0x/i, '');
+    const decId = parseInt(cleanHex, 16);
+    if (Number.isNaN(decId)) return;
+    const normalizedId = '0x' + decId.toString(16).toUpperCase();
+    const data = [0xCA, 0xFE, 0x01, 0x02, 0x03, 0x04, 0x05, bus & 0xFF];
+    const prevFrames = framesRef.current;
+    const busIdKey = makeBusIdKey(bus, normalizedId);
+    const lastMatch = lastFrameByIdRef.current.get(busIdKey);
+
+    const testFrame: CANFrame = {
+      id: normalizedId,
+      decimalId: decId,
+      name: `Bridge_Test_can${bus}`,
+      timestamp: prevFrames.length > 0 ? prevFrames[prevFrames.length - 1].timestamp + 0.01 : 100.0,
+      bus,
+      dlc: data.length,
+      rawDlc: lengthToDlc(data.length),
+      isFd: false,
+      brs: false,
+      esi: false,
+      data,
+      ascii: data.map(b => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join(''),
+      count: lastMatch ? lastMatch.count + 1 : 1,
+      direction: 'RX',
+      changedBytes: data.map((b, i) => !lastMatch || lastMatch.data[i] !== b),
+      changedBits: data.map((b, i) => lastMatch ? (((lastMatch.data[i] ?? 0) ^ b) & 0xFF) : 0),
+      prevData: lastMatch ? lastMatch.data : undefined,
+      isNewId: !lastMatch,
+    };
+
+    lastFrameByIdRef.current.set(busIdKey, testFrame);
+    frameCountWindowRef.current.count += 1;
+    setFrames(prev => {
+      const next = [...prev, testFrame];
+      return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
+    });
+    forwardFrameThroughBridgeRef.current(testFrame);
+    showToast(`Injected test frame ${normalizedId} on can${bus}`);
+  }, [bufferLimit]);
 
   const exportFramesToCsv = async (targetFrames: CANFrame[], scope: 'all' | 'filtered') => {
     if (targetFrames.length === 0) {
@@ -665,11 +853,11 @@ export default function App() {
 
     if (replace) {
       lastFrameByIdRef.current.clear();
-      enriched.forEach(f => lastFrameByIdRef.current.set(f.id.toLowerCase(), f));
+      enriched.forEach(f => lastFrameByIdRef.current.set(makeBusIdKey(f.bus, f.id), f));
       setFrames(enriched);
       showToast(`SavvyLens: Loaded ${enriched.length.toLocaleString()} CAN frames (Buffer Replaced)`);
     } else {
-      enriched.forEach(f => lastFrameByIdRef.current.set(f.id.toLowerCase(), f));
+      enriched.forEach(f => lastFrameByIdRef.current.set(makeBusIdKey(f.bus, f.id), f));
       setFrames(prev => {
         const next = [...prev, ...enriched];
         return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
@@ -712,19 +900,32 @@ export default function App() {
           if (c.id === newConn.id || (newConn.ipAddress && c.ipAddress === newConn.ipAddress)) {
             return { ...c, ...newConn, status: 'Connected' as const };
           }
-          return { ...c, status: 'Disconnected' as const };
+          return c;
         });
       }
-      return [newConn, ...prev.map(c => ({ ...c, status: 'Disconnected' as const }))];
+      return [{ ...newConn, status: 'Connected' as const }, ...prev];
     });
 
-    setIsCapturing(true);
-    showToast(`Connecting to ${newConn.name} (${newConn.ipAddress ? `${newConn.ipAddress}:${newConn.tcpPort || 23}` : newConn.port})...`);
+    const busCount = getConnectionBuses(newConn).length;
+    showToast(
+      `Connected ${newConn.name} (${busCount} bus${busCount === 1 ? '' : 'es'}) — ${newConn.ipAddress ? `${newConn.ipAddress}:${newConn.tcpPort || 23}` : newConn.port}`
+    );
   };
 
   const handleDisconnectDevice = (connectionId: string) => {
-    setConnections(prev => prev.map(c => c.id === connectionId ? { ...c, status: 'Disconnected' as const } : c));
-    setIsCapturing(false);
+    const streamer = activeStreamersRef.current.get(connectionId);
+    if (streamer) {
+      streamer.stop();
+      activeStreamersRef.current.delete(connectionId);
+    }
+
+    setConnections(prev => {
+      const next = prev.map(c => c.id === connectionId ? { ...c, status: 'Disconnected' as const } : c);
+      if (!next.some(c => c.status === 'Connected')) {
+        setIsCapturing(false);
+      }
+      return next;
+    });
     showToast('Hardware interface disconnected');
   };
 
@@ -734,6 +935,7 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         connections={connections}
+        globalBuses={globalBuses}
         isCapturing={isCapturing}
         setIsCapturing={setIsCapturing}
         onOpenConnections={() => setIsConnModalOpen(true)}
@@ -786,6 +988,7 @@ export default function App() {
             <LiveSnifferView
               frames={frames}
               dbcMessages={dbcMessages}
+              globalBuses={globalBuses}
               onSendCustomFrame={handleSendCustomFrame}
               onQuickBookmark={() => handleCreateBookmark(undefined, undefined, 'Shortcut')}
               onBookmarkFromFrame={(frame, correlatedIds) => {
@@ -854,7 +1057,14 @@ export default function App() {
               onSimulateCanTrigger={handleSimulateCanTrigger}
             />
           )}
-          {activeTab === 'bridge' && <CanBridgeView />}
+          {activeTab === 'bridge' && (
+            <CanBridgeView
+              globalBuses={globalBuses}
+              bridgeRules={bridgeRules}
+              setBridgeRules={setBridgeRules}
+              onInjectTestFrame={handleInjectBridgeTestFrame}
+            />
+          )}
           {activeTab === 'graphing' && (
             <GraphingView
               frames={frames}
@@ -863,6 +1073,7 @@ export default function App() {
           )}
           {activeTab === 'sender' && (
             <SenderView
+              globalBuses={globalBuses}
               onSendFrame={handleSendCustomFrame}
             />
           )}
@@ -886,6 +1097,7 @@ export default function App() {
 
       <PlaybackStatusBar
         connections={connections}
+        globalBuses={globalBuses}
         isCapturing={isCapturing}
         setIsCapturing={val => {
           setIsCapturing(val);
