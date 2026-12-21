@@ -931,6 +931,7 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background font-sans text-foreground">
+      {activeTab !== 'mobile-companion' && (
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -946,6 +947,7 @@ export default function App() {
         onBufferLimitChange={setBufferLimit}
         messageRate={messageRate}
       />
+      )}
 
       {/* Floating Notification Toast */}
       {toastMessage && (
@@ -1092,6 +1094,7 @@ export default function App() {
         </main>
       </div>
 
+      {activeTab !== 'mobile-companion' && (
       <PlaybackStatusBar
         connections={connections}
         globalBuses={globalBuses}
@@ -1114,6 +1117,7 @@ export default function App() {
         onJumpToStart={handleJumpToPlaybackStart}
         onJumpToEnd={handleJumpToPlaybackEnd}
       />
+      )}
 
       <ConnectionModal
         isOpen={isConnModalOpen}

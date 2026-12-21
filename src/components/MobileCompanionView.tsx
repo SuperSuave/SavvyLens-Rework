@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Wifi, Radio, Bookmark as BookmarkIcon, Sliders, Play, Pause,
-  Trash2, Send, Plus, Search, Eye, Smartphone
+  Trash2, Send, Plus, Search, Eye, ArrowLeft
 } from 'lucide-react';
 import { Button, Card, Chip, Input, Label, TextField } from '@heroui/react';
 import { CANFrame, ConnectionConfig, DBCMessage, Bookmark, CANMessageTrigger } from '../types';
@@ -108,9 +108,11 @@ export function MobileCompanionView({
           <div>
             <h1 className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-foreground">
               SavvyLens Mobile
-              <Chip size="sm" variant="soft" color="accent">
-                <Chip.Label className="text-[10px]">Companion</Chip.Label>
-              </Chip>
+              <span className="hidden sm:inline-flex">
+                <Chip size="sm" variant="soft" color="accent">
+                  <Chip.Label className="text-[10px]">Companion</Chip.Label>
+                </Chip>
+              </span>
             </h1>
             <p className="text-[10px] text-muted">
               {connections.find(c => c.status === 'Connected')?.name || 'Disconnected'} • {frames.length} frames
@@ -122,12 +124,13 @@ export function MobileCompanionView({
           <span title="Exit Mobile Companion and Return to Desktop View" className="inline-flex">
             <Button
               size="sm"
-              variant="danger"
+              variant="secondary"
               onPress={() => setActiveTab('sniffer')}
               aria-label="Exit Mobile Companion and Return to Desktop View"
+              className="h-8 gap-1 px-2 text-xs font-medium"
             >
-              <Smartphone className="size-3.5" />
-              <span className="hidden sm:inline">Exit Mobile View</span>
+              <ArrowLeft className="size-3.5" />
+              <span>Exit</span>
             </Button>
           </span>
           <span
@@ -218,27 +221,27 @@ export function MobileCompanionView({
                             {f.name || 'Unknown Signal'}
                           </span>
                         </div>
-                        <Chip size="sm" variant="secondary">
-                          <Chip.Label className="font-mono text-[10px]">{item.count} msgs</Chip.Label>
-                        </Chip>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[10px] text-muted">+{f.timestamp.toFixed(2)}s</span>
+                          <Chip size="sm" variant="secondary">
+                            <Chip.Label className="font-mono text-[10px]">{item.count} msgs</Chip.Label>
+                          </Chip>
+                        </div>
                       </div>
 
-                      <div className="flex items-center justify-between rounded-md border border-separator bg-background p-2 font-mono text-xs">
-                        <div className="flex gap-1.5 overflow-x-auto">
-                          {f.data.map((b, idx) => (
-                            <span
-                              key={idx}
-                              className={`rounded px-1 py-0.5 text-[11px] ${
-                                f.changedBytes?.[idx]
-                                  ? 'border border-warning/30 bg-warning-soft font-bold text-warning-soft-foreground'
-                                  : 'text-foreground'
-                              }`}
-                            >
-                              {b.toString(16).toUpperCase().padStart(2, '0')}
-                            </span>
-                          ))}
-                        </div>
-                        <span className="ml-2 text-[10px] text-muted">+{f.timestamp.toFixed(2)}s</span>
+                      <div className="flex flex-wrap gap-1.5 rounded-md border border-separator bg-background p-2 font-mono text-xs">
+                        {f.data.map((b, idx) => (
+                          <span
+                            key={idx}
+                            className={`rounded px-1 py-0.5 text-[11px] ${
+                              f.changedBytes?.[idx]
+                                ? 'border border-warning/30 bg-warning-soft font-bold text-warning-soft-foreground'
+                                : 'text-foreground'
+                            }`}
+                          >
+                            {b.toString(16).toUpperCase().padStart(2, '0')}
+                          </span>
+                        ))}
                       </div>
                     </div>
                   );
@@ -498,6 +501,7 @@ export function MobileCompanionView({
       </div>
 
       {/* Floating Action Button (FAB) for instant bookmarking on mobile */}
+      {mobileTab !== 'bookmarks' && (
       <div className="fixed right-5 bottom-16 z-50">
         <span title="Drop Bookmark Instantly" className="inline-flex">
           <Button
@@ -514,6 +518,7 @@ export function MobileCompanionView({
           </Button>
         </span>
       </div>
+      )}
 
       {/* Thumb-friendly Bottom Navigation Bar */}
       <div className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around border-t border-border bg-surface px-3 py-2 shadow-overlay">
