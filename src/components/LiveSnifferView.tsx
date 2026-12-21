@@ -2396,7 +2396,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
       {/* SavvyLens Frame Inspector: Multi-Tab reverse engineering panel */}
       {isInspectorOpen && selectedFrame && (
-        <div className={`${isInspectorExpanded ? 'absolute inset-0 z-40 w-full h-full' : 'w-[480px] xl:w-[540px] shrink-0 border-l border-border'} bg-surface flex flex-col overflow-hidden select-none transition-all duration-150`}>
+        <div className={`${isInspectorExpanded ? 'absolute inset-0 z-40 w-full h-full' : 'w-[420px] 2xl:w-[540px] shrink-0 border-l border-border'} bg-surface flex flex-col overflow-hidden select-none transition-all duration-150`}>
           {/* Top Panel Header */}
           <div className="p-4 border-b border-border flex items-center justify-between">
             <div className="flex items-center gap-2">

@@ -313,7 +313,7 @@ export const BookmarkManagerView: React.FC<BookmarkManagerViewProps> = ({
           </div>
 
           {/* Quick Presets Bar */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="whitespace-nowrap text-[11px] font-medium text-muted">Quick Presets:</span>
             {TRIGGER_PRESETS.map(preset => (
               <Button

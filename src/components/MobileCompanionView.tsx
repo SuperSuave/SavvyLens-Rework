@@ -262,14 +262,14 @@ export function MobileCompanionView({
                   <div
                     key={i}
                     onClick={() => { setSelectedFrame(f); setMobileTab('inspector'); }}
-                    className="flex cursor-pointer items-center justify-between rounded-md border border-separator bg-surface p-2.5 text-xs active:bg-surface-secondary"
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-separator bg-surface p-2.5 text-xs active:bg-surface-secondary"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-muted">{f.timestamp.toFixed(2)}s</span>
-                      <span className="font-bold text-accent">{f.id}</span>
-                      <span className="text-[11px] text-foreground">{f.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 text-[10px] text-muted">{f.timestamp.toFixed(2)}s</span>
+                      <span className="shrink-0 font-bold text-accent">{f.id}</span>
+                      <span className="min-w-0 break-words text-[11px] text-foreground">{f.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}</span>
                     </div>
-                    <span className="text-[10px] text-muted">DLC {f.dlc}</span>
+                    <span className="shrink-0 whitespace-nowrap text-[10px] text-muted">DLC {f.dlc}</span>
                   </div>
                 ))}
               </div>
