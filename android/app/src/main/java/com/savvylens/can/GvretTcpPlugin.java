@@ -134,6 +134,48 @@ public class GvretTcpPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void probe(PluginCall call) {
+        final String ip = call.getString("ip");
+        final int port = call.getInt("port", DEFAULT_PORT);
+        final int timeoutMs = call.getInt("timeoutMs", 800);
+
+        if (ip == null || ip.trim().isEmpty()) {
+            call.reject("IP address is required");
+            return;
+        }
+        if (port < 1 || port > 65535) {
+            call.reject("Invalid TCP port: " + port);
+            return;
+        }
+
+        final String trimmedIp = ip.trim();
+        final int budgetMs = Math.max(50, timeoutMs);
+
+        Thread probeThread = new Thread(() -> {
+            Socket probeSocket = new Socket();
+            long startedAt = System.nanoTime();
+            try {
+                probeSocket.connect(new InetSocketAddress(trimmedIp, port), budgetMs);
+                long elapsedMs = Math.round((System.nanoTime() - startedAt) / 1_000_000.0);
+                JSObject result = new JSObject();
+                result.put("reachable", true);
+                result.put("latencyMs", elapsedMs);
+                call.resolve(result);
+            } catch (Exception e) {
+                String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                JSObject result = new JSObject();
+                result.put("reachable", false);
+                result.put("error", message);
+                call.resolve(result);
+            } finally {
+                safeClose(probeSocket);
+            }
+        }, "GvretTcpProbe");
+        probeThread.setDaemon(true);
+        probeThread.start();
+    }
+
+    @PluginMethod
     public void send(PluginCall call) {
         final byte[] payload;
         try {

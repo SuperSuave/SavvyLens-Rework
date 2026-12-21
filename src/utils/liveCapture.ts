@@ -17,6 +17,7 @@ export interface PluginListenerHandle {
 }
 
 export interface GvretTcpPluginInterface {
+  probe?(options: { ip: string; port: number; timeoutMs?: number }): Promise<{ reachable: boolean; latencyMs?: number; error?: string }>;
   connect(options: { ip: string; port: number; timeoutMs?: number }): Promise<{ ip?: string; port?: number; connected?: boolean } | void>;
   send(options: { data?: string; bytes?: number[] }): Promise<{ bytesWritten?: number } | void>;
   disconnect(): Promise<void>;
@@ -44,7 +45,7 @@ export interface LiveHardwareStreamerOptions {
   reconnectDelayMs?: number;
 }
 
-const GvretTcp = registerPlugin<GvretTcpPluginInterface>('GvretTcp');
+export const GvretTcp = registerPlugin<GvretTcpPluginInterface>('GvretTcp');
 
 export function resolveTcpEndpoint(connection: ConnectionConfig): { ip: string; port: number } {
   let ip = connection.ipAddress?.trim() || '';

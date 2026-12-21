@@ -1,159 +1,308 @@
-import { DetectedDevice, ConnectionConfig, BusChannelConfig } from '../types';
-import { createDualBusWiCANChannels } from './busManager';
+import { Capacitor } from '@capacitor/core';
+import { DetectedDevice, ConnectionConfig, BusChannelConfig, DeviceFamily } from '../types';
+import { GvretTcp } from './liveCapture';
+
+export interface ProbeResult {
+  reachable: boolean;
+  latencyMs?: number;
+  error?: string;
+}
+
+export type ProbeTransport = 'electron-tcp' | 'android-tcp' | 'websocket' | 'unavailable';
+
+export type DeviceProbe = (ip: string, port: number, timeoutMs: number) => Promise<ProbeResult>;
+
+export interface ProbeCapability {
+  transport: ProbeTransport;
+  reason?: string;
+}
+
+interface ElectronProbeApi {
+  probeTcp?: (ip: string, port: number, timeoutMs?: number) => Promise<ProbeResult>;
+}
+
+export interface ProbeEnvironment {
+  electronProbe?: (ip: string, port: number, timeoutMs?: number) => Promise<ProbeResult>;
+  androidProbe?: (options: { ip: string; port: number; timeoutMs?: number }) => Promise<ProbeResult>;
+  webSocket?: typeof WebSocket;
+  pageProtocol?: string;
+}
+
+function defaultEnvironment(): ProbeEnvironment {
+  const electronApi = typeof window !== 'undefined'
+    ? ((window as any).electronAPI as ElectronProbeApi | undefined)
+    : undefined;
+  const isNative = Capacitor.isNativePlatform();
+  return {
+    electronProbe: electronApi && typeof electronApi.probeTcp === 'function'
+      ? (ip, port, timeoutMs) => electronApi.probeTcp!(ip, port, timeoutMs)
+      : undefined,
+    androidProbe: isNative && typeof GvretTcp.probe === 'function'
+      ? (options) => GvretTcp.probe!(options)
+      : undefined,
+    webSocket: typeof WebSocket !== 'undefined' ? WebSocket : undefined,
+    pageProtocol: typeof window !== 'undefined' ? window.location?.protocol : undefined,
+  };
+}
 
 /**
- * Predefined hardware discovery presets for WiCAN OBD-II devices (ESP32-C3 / WiCAN Pro Dual-Bus)
- * running CAN-Do (SuperSuave custom firmware) or MeatPi stock firmware.
+ * Picks the strongest network probe the current platform allows:
+ * - Electron: native TCP socket probe through the main process
+ * - Android: native TCP socket probe through GvretTcpPlugin
+ * - Browser over http: WebSocket probe against the device `/ws` endpoint
+ * - Browser over https: blocked by browser security (mixed content), reported as unavailable
  */
-export const DEFAULT_DISCOVERABLE_DEVICES: DetectedDevice[] = [
-  {
-    id: 'wican-pro-dual-ap',
-    name: 'WiCAN Pro Dual-Bus (1× Classic + 1× FD)',
-    family: 'WiCAN',
-    model: 'WiCAN Pro Dual-Channel (TWAI Classic + MCP2518FD)',
-    ipAddress: '192.168.4.1',
-    tcpPort: 23,
-    protocol: 'GVRET_IP',
-    macAddress: 'DC:54:75:FD:02:01',
-    hostname: 'wican-pro.local',
-    firmwareVersion: 'MeatPi Pro Dual-Bus v4.20',
-    rssi: -48,
-    channelCount: 2,
-    activeBitrate: 500000,
-    canFdEnabled: true,
-    dataBitrate: 2000000,
-    supportsCanFd: true,
-    secondaryBitrate: 500000,
-    buses: createDualBusWiCANChannels(),
-    status: 'Discovered',
-    batteryVoltage: 12.7,
-    lastSeenMs: Date.now(),
-    isAccessPointMode: true,
-  },
-];
+export function resolveProbeTransport(env: ProbeEnvironment = defaultEnvironment()): ProbeCapability {
+  if (env.electronProbe) return { transport: 'electron-tcp' };
+  if (env.androidProbe) return { transport: 'android-tcp' };
+  if (env.pageProtocol === 'https:') {
+    return {
+      transport: 'unavailable',
+      reason: 'The browser blocks local network probes from HTTPS pages. Use the desktop or Android app, or serve the web UI over http://.',
+    };
+  }
+  if (env.webSocket) return { transport: 'websocket' };
+  return { transport: 'unavailable', reason: 'This environment has no network probe available.' };
+}
+
+/**
+ * Probes a device WebSocket endpoint (`/ws`, port 23 mapped to 80) and measures the
+ * time until the socket opens. Resolves reachable=false on error or timeout.
+ */
+export function probeWebSocket(
+  ip: string,
+  port: number,
+  timeoutMs: number,
+  WebSocketImpl: typeof WebSocket | undefined = typeof WebSocket !== 'undefined' ? WebSocket : undefined
+): Promise<ProbeResult> {
+  return new Promise((resolve) => {
+    if (!WebSocketImpl) {
+      resolve({ reachable: false, error: 'WebSocket is not available in this environment' });
+      return;
+    }
+
+    const targetPort = port === 23 ? 80 : port;
+    const host = ip.includes(':') && !ip.startsWith('[') ? `[${ip}]` : ip;
+    const url = targetPort === 80 || !targetPort
+      ? `ws://${host}/ws`
+      : `ws://${host}:${targetPort}/ws`;
+
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const startedAt = now();
+    let socket: WebSocket | null = null;
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (result: ProbeResult) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      if (socket) {
+        try {
+          socket.onopen = null;
+          socket.onerror = null;
+          socket.onclose = null;
+          socket.close();
+        } catch {
+          // Ignore close errors on probe cleanup
+        }
+      }
+      resolve(result);
+    };
+
+    timer = setTimeout(
+      () => finish({ reachable: false, error: `Timed out after ${timeoutMs}ms at ${url}` }),
+      timeoutMs
+    );
+
+    try {
+      socket = new WebSocketImpl(url);
+    } catch (err: any) {
+      finish({ reachable: false, error: err?.message || `Cannot open ${url}` });
+      return;
+    }
+
+    socket.onopen = () => finish({
+      reachable: true,
+      latencyMs: Math.max(0, Math.round(now() - startedAt)),
+    });
+    socket.onerror = () => finish({ reachable: false, error: `No WebSocket endpoint at ${url}` });
+    socket.onclose = () => finish({ reachable: false, error: `Connection closed at ${url}` });
+  });
+}
+
+function wrapProbe(run: () => Promise<ProbeResult>): Promise<ProbeResult> {
+  return run().catch((err: any) => ({
+    reachable: false,
+    error: err?.message ? String(err.message) : String(err),
+  }));
+}
+
+export function createDeviceProbe(
+  env: ProbeEnvironment = defaultEnvironment(),
+  transportOverride?: ProbeTransport
+): { transport: ProbeTransport; probe: DeviceProbe; reason?: string } {
+  const capability: ProbeCapability = transportOverride
+    ? { transport: transportOverride }
+    : resolveProbeTransport(env);
+
+  if (capability.transport === 'electron-tcp' && env.electronProbe) {
+    const electronProbe = env.electronProbe;
+    return {
+      transport: 'electron-tcp',
+      probe: (ip, port, timeoutMs) => wrapProbe(() => electronProbe(ip, port, timeoutMs)),
+    };
+  }
+
+  if (capability.transport === 'android-tcp' && env.androidProbe) {
+    const androidProbe = env.androidProbe;
+    return {
+      transport: 'android-tcp',
+      probe: (ip, port, timeoutMs) => wrapProbe(() => androidProbe({ ip, port, timeoutMs })),
+    };
+  }
+
+  if (capability.transport === 'websocket') {
+    return {
+      transport: 'websocket',
+      probe: (ip, port, timeoutMs) => probeWebSocket(ip, port, timeoutMs, env.webSocket),
+    };
+  }
+
+  const reason = capability.reason || 'Network probing is not available in this environment.';
+  return {
+    transport: 'unavailable',
+    reason,
+    probe: async () => ({ reachable: false, error: reason }),
+  };
+}
+
+export function parseSubnetPrefix(subnet: string): string | null {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec((subnet || '').trim());
+  if (!match) return null;
+  const octets = match.slice(1).map(Number);
+  if (octets.some(o => !Number.isInteger(o) || o < 0 || o > 255)) return null;
+  return octets.join('.');
+}
 
 export interface ScanOptions {
   subnet: string; // e.g. "192.168.4" or "192.168.1"
-  searchWiCAN: boolean;
-  searchCanDo: boolean;
-  probePorts: number[];
-  scanSpeedMs?: number;
+  probePorts?: number[];
+  timeoutMs?: number;
+  concurrency?: number;
+  /** Optional overrides used by tests or callers that supply their own probe. */
+  probe?: DeviceProbe;
+  transport?: ProbeTransport;
 }
 
-/**
- * Attempts real fetch probe to test if an HTTP or REST interface responds on the IP
- */
-export async function probeHttpEndpoint(ip: string, port: number = 80, timeoutMs: number = 600): Promise<boolean> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const targetUrl = `http://${ip}:${port}`;
-    
-    // Mode 'no-cors' lets us detect if the host is up even without CORS headers
-    await fetch(targetUrl, {
-      method: 'HEAD',
-      mode: 'no-cors',
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    return true;
-  } catch (err: any) {
-    if (err.name === 'AbortError') {
-      return false;
-    }
-    // In browser security model, a network error vs refused can still indicate host presence
-    return false;
+export const DEFAULT_SCAN_PORTS = [23, 10001];
+
+function compareIpAddresses(a: string, b: string): number {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 4; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
   }
+  return 0;
+}
+
+function createDetectedDevice(ip: string, port: number, transport: ProbeTransport): DetectedDevice {
+  const isWebSocket = transport === 'websocket';
+  const isCanDoPort = !isWebSocket && port === 10001;
+  const family: DeviceFamily = isCanDoPort ? 'CAN-Do' : 'GVRET';
+  const protocol: DetectedDevice['protocol'] = isWebSocket ? 'WebSocket' : 'GVRET_IP';
+  const name = isWebSocket
+    ? `GVRET WebSocket (${ip})`
+    : isCanDoPort
+      ? `CAN-Do / GVRET TCP (${ip}:${port})`
+      : `GVRET TCP (${ip}:${port})`;
+
+  return {
+    id: `probe-${transport}-${ip.replace(/\./g, '-')}-${port}`,
+    name,
+    family,
+    model: isWebSocket
+      ? 'GVRET over WebSocket (/ws)'
+      : isCanDoPort
+        ? 'GVRET over TCP (port 10001)'
+        : 'GVRET over TCP (port 23)',
+    ipAddress: ip,
+    tcpPort: port,
+    protocol,
+    hostname: ip,
+    channelCount: 1,
+    activeBitrate: 500000,
+    status: 'Discovered',
+    lastSeenMs: Date.now(),
+    isAccessPointMode: ip === '192.168.4.1',
+  };
 }
 
 /**
- * Perform a simulated network scan over a subnet with real endpoint probe fallback
+ * Probes every host address (.1-.254) in the selected /24 subnet with the best probe
+ * the current platform allows and returns only interfaces that actually answered.
+ * Throws when the platform cannot probe the local network.
  */
 export async function scanLocalSubnet(
   options: ScanOptions,
   onProgress?: (progressPercent: number, currentIp: string) => void
 ): Promise<DetectedDevice[]> {
-  const { subnet, searchWiCAN, searchCanDo } = options;
-  const discovered: DetectedDevice[] = [];
-
-  // Match known profiles for the selected families
-  const candidates = DEFAULT_DISCOVERABLE_DEVICES.filter(dev => {
-    if (dev.family === 'WiCAN' && !searchWiCAN) return false;
-    if (dev.family === 'CAN-Do' && !searchCanDo) return false;
-    return true;
-  });
-
-  const totalSteps = 12;
-  for (let i = 1; i <= totalSteps; i++) {
-    const currentIp = `${subnet}.${i * 20 > 254 ? 254 : i * 20}`;
-    if (onProgress) {
-      onProgress(Math.round((i / totalSteps) * 100), currentIp);
-    }
-    await new Promise(res => setTimeout(res, 20));
+  const prefix = parseSubnetPrefix(options.subnet);
+  if (!prefix) {
+    throw new Error(`Invalid subnet "${options.subnet}". Use three octets such as 192.168.4.`);
   }
 
-  // Include candidates matching the subnet or matching default discovery profiles
-  for (const candidate of candidates) {
-    if (candidate.ipAddress.startsWith(subnet) || candidate.isAccessPointMode) {
-      discovered.push({
-        ...candidate,
-        lastSeenMs: Date.now()
-      });
+  let transport: ProbeTransport;
+  let probe: DeviceProbe;
+
+  if (options.probe) {
+    transport = options.transport ?? 'electron-tcp';
+    probe = options.probe;
+  } else {
+    const created = createDeviceProbe(defaultEnvironment(), options.transport);
+    if (created.transport === 'unavailable') {
+      throw new Error(created.reason || 'Network probing is not available in this environment.');
     }
+    transport = created.transport;
+    probe = created.probe;
   }
 
-  // If user searched for a different subnet, dynamically synthesize a discovered device in that range
-  if (discovered.length === 0 && (searchWiCAN || searchCanDo)) {
-    if (searchWiCAN) {
-      discovered.push({
-        id: `wican-scan-${Date.now()}`,
-        name: `WiCAN Pro Dual-Bus (${subnet}.42)`,
-        family: 'WiCAN',
-        model: 'WiCAN Pro Dual-Channel (TWAI Classic + MCP2518FD)',
-        ipAddress: `${subnet}.42`,
-        tcpPort: 23,
-        protocol: 'GVRET_IP',
-        macAddress: 'DC:54:75:EE:90:12',
-        hostname: 'wican-pro.local',
-        firmwareVersion: 'MeatPi Pro Dual-Bus v4.20',
-        rssi: -56,
-        channelCount: 2,
-        activeBitrate: 500000,
-        canFdEnabled: true,
-        dataBitrate: 2000000,
-        supportsCanFd: true,
-        buses: createDualBusWiCANChannels(),
-        status: 'Discovered',
-        batteryVoltage: 12.8,
-        lastSeenMs: Date.now(),
-        isAccessPointMode: false
-      });
-    }
+  const timeoutMs = Math.max(50, options.timeoutMs ?? 450);
+  const concurrency = Math.max(1, Math.min(64, options.concurrency ?? 32));
+  const ports = transport === 'websocket'
+    ? [80]
+    : (options.probePorts && options.probePorts.length > 0 ? options.probePorts : DEFAULT_SCAN_PORTS);
 
-    if (searchCanDo) {
-      discovered.push({
-        id: `cando-scan-${Date.now()}`,
-        name: `CAN-Do OBD-II (${subnet}.44)`,
-        family: 'CAN-Do',
-        model: 'WiCAN OBD-II (ESP32-C3)',
-        ipAddress: `${subnet}.44`,
-        tcpPort: 23,
-        protocol: 'GVRET_IP',
-        macAddress: 'DC:54:75:AC:44:88',
-        hostname: 'cando.local',
-        firmwareVersion: 'CAN-Do (SuperSuave/can-do)',
-        rssi: -50,
-        channelCount: 1,
-        activeBitrate: 500000,
-        status: 'Discovered',
-        batteryVoltage: 13.5,
-        lastSeenMs: Date.now(),
-        isAccessPointMode: false
-      });
-    }
-  }
+  const hosts = Array.from({ length: 254 }, (_, i) => `${prefix}.${i + 1}`);
+  const devices: DetectedDevice[] = [];
+  let nextIndex = 0;
+  let completed = 0;
 
-  return discovered;
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= hosts.length) return;
+      const host = hosts[index];
+
+      for (const port of ports) {
+        const result = await probe(host, port, timeoutMs);
+        if (result.reachable) {
+          devices.push(createDetectedDevice(host, port, transport));
+          break;
+        }
+      }
+
+      completed += 1;
+      onProgress?.(Math.round((completed / hosts.length) * 100), host);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, hosts.length) }, () => worker()));
+
+  devices.sort((a, b) => compareIpAddresses(a.ipAddress, b.ipAddress) || a.tcpPort - b.tcpPort);
+  onProgress?.(100, hosts[hosts.length - 1]);
+  return devices;
 }
 
 /**
@@ -216,16 +365,31 @@ export function createConnectionFromDevice(device: DetectedDevice): ConnectionCo
     macAddress: device.macAddress,
     firmwareVersion: device.firmwareVersion,
     rssi: device.rssi,
-    batteryVoltage: device.batteryVoltage
+    batteryVoltage: device.batteryVoltage,
   };
 }
 
 /**
- * Measure latency / ping to a detected device
+ * Measures real round-trip reachability to a detected device with the platform probe.
  */
-export async function pingDevice(device: DetectedDevice): Promise<number> {
-  const startTime = performance.now();
-  // Simulate minimal round-trip network ping jitter
-  await new Promise(r => setTimeout(r, 12 + Math.floor(Math.random() * 18)));
-  return Math.round(performance.now() - startTime);
+export async function pingDevice(
+  device: DetectedDevice,
+  options?: { timeoutMs?: number; transport?: ProbeTransport; probe?: DeviceProbe }
+): Promise<ProbeResult> {
+  const timeoutMs = options?.timeoutMs ?? 1200;
+  const transport = options?.transport;
+
+  if (options?.probe) {
+    const effectiveTransport = options.transport ?? 'electron-tcp';
+    const port = effectiveTransport === 'websocket' ? 80 : device.tcpPort;
+    return options.probe(device.ipAddress, port, timeoutMs);
+  }
+
+  const created = createDeviceProbe(defaultEnvironment(), transport);
+  if (created.transport === 'unavailable') {
+    return { reachable: false, error: created.reason };
+  }
+
+  const port = created.transport === 'websocket' ? 80 : device.tcpPort;
+  return created.probe(device.ipAddress, port, timeoutMs);
 }

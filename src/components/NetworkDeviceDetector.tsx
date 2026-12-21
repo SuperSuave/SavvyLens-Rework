@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Wifi, Radio, RefreshCw, Zap, Activity, ShieldCheck,
   AlertCircle, Gauge, Cpu, BatteryCharging, CheckCircle2, Signal
 } from 'lucide-react';
 import { Button, Chip, ListBox, Select } from '@heroui/react';
-import { DetectedDevice, ConnectionConfig } from '../types';
+import { DetectedDevice, ConnectionConfig, DeviceFamily } from '../types';
 import {
-  DEFAULT_DISCOVERABLE_DEVICES,
   scanLocalSubnet,
   createConnectionFromDevice,
-  pingDevice
+  pingDevice,
+  resolveProbeTransport,
+  type ProbeCapability,
+  type ProbeResult
 } from '../utils/deviceDetector';
 import { createDualBusWiCANChannels, getBusBadgeClass } from '../utils/busManager';
 import { formatBitrate } from '../utils/canFd';
@@ -27,6 +29,13 @@ const SUBNETS = [
   { id: '192.168.1', label: '192.168.1.x (Home/Shop LAN)' },
   { id: '192.168.0', label: '192.168.0.x (LAN)' },
   { id: '10.0.0', label: '10.0.0.x (Enterprise)' },
+];
+
+const FAMILY_TABS: { id: 'All' | DeviceFamily; label: string }[] = [
+  { id: 'All', label: 'All Devices' },
+  { id: 'WiCAN', label: 'WiCAN' },
+  { id: 'CAN-Do', label: 'CAN-Do' },
+  { id: 'GVRET', label: 'GVRET' },
 ];
 
 const QUICK_PRESETS: { label: string; device: DetectedDevice }[] = [
@@ -159,55 +168,77 @@ const QUICK_PRESETS: { label: string; device: DetectedDevice }[] = [
   }
 ];
 
+function connectionMatchesDevice(connection: ConnectionConfig, device: DetectedDevice): boolean {
+  if (device.ipAddress && connection.ipAddress && connection.ipAddress === device.ipAddress) return true;
+  if (device.macAddress && connection.macAddress && connection.macAddress === device.macAddress) return true;
+  return Boolean(device.name && connection.name && connection.name.includes(device.name));
+}
+
 export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
   connections,
   onConnectDevice,
   onDisconnectDevice,
   compact = false
 }) => {
-  const [discoveredDevices, setDiscoveredDevices] = useState<DetectedDevice[]>(DEFAULT_DISCOVERABLE_DEVICES);
+  const [discoveredDevices, setDiscoveredDevices] = useState<DetectedDevice[]>([]);
   const [isScanning, setIsScanning] = useState<boolean>(false);
-  const [scanProgress, setScanProgress] = useState<number>(100);
+  const [scanProgress, setScanProgress] = useState<number>(0);
   const [scanningIp, setScanningIp] = useState<string>('');
   const [subnet, setSubnet] = useState<string>('192.168.4');
-  const [familyFilter, setFamilyFilter] = useState<'All' | 'WiCAN' | 'CAN-Do'>('All');
-  const [devicePings, setDevicePings] = useState<Record<string, number>>({});
+  const [familyFilter, setFamilyFilter] = useState<'All' | DeviceFamily>('All');
+  const [devicePings, setDevicePings] = useState<Record<string, ProbeResult>>({});
   const [isPinging, setIsPinging] = useState<Record<string, boolean>>({});
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [hasScanned, setHasScanned] = useState<boolean>(false);
+  const scanTokenRef = useRef(0);
 
-  // Devices are pre-seeded with DEFAULT_DISCOVERABLE_DEVICES; users trigger subnet scans on demand.
+  const probeCapability = useMemo<ProbeCapability>(() => resolveProbeTransport(), []);
+  const canProbe = probeCapability.transport !== 'unavailable';
 
   const handleScan = async (targetSubnet: string) => {
+    if (isScanning) return;
+    const token = scanTokenRef.current + 1;
+    scanTokenRef.current = token;
+
     setIsScanning(true);
+    setScanError(null);
     setScanProgress(0);
     setScanningIp(`${targetSubnet}.1`);
+    setDevicePings({});
 
     try {
       const results = await scanLocalSubnet(
-        {
-          subnet: targetSubnet,
-          searchWiCAN: familyFilter === 'All' || familyFilter === 'WiCAN',
-          searchCanDo: familyFilter === 'All' || familyFilter === 'CAN-Do',
-          probePorts: [23, 10001, 80, 3333]
-        },
+        { subnet: targetSubnet, timeoutMs: 450 },
         (progress, ip) => {
+          if (scanTokenRef.current !== token) return;
           setScanProgress(progress);
           setScanningIp(ip);
         }
       );
+      if (scanTokenRef.current !== token) return;
       setDiscoveredDevices(results);
-    } catch (err) {
-      console.error('Scan failed:', err);
+    } catch (err: any) {
+      if (scanTokenRef.current !== token) return;
+      setDiscoveredDevices([]);
+      setScanError(err?.message || 'Network scan failed');
     } finally {
-      setIsScanning(false);
-      setScanProgress(100);
+      if (scanTokenRef.current === token) {
+        setIsScanning(false);
+        setHasScanned(true);
+      }
     }
   };
 
   const handlePing = async (device: DetectedDevice) => {
     setIsPinging(prev => ({ ...prev, [device.id]: true }));
     try {
-      const latency = await pingDevice(device);
-      setDevicePings(prev => ({ ...prev, [device.id]: latency }));
+      const result = await pingDevice(device);
+      setDevicePings(prev => ({ ...prev, [device.id]: result }));
+      setDiscoveredDevices(prev => prev.map(d =>
+        d.id === device.id
+          ? { ...d, status: result.reachable ? 'Discovered' : 'Unreachable' }
+          : d
+      ));
     } finally {
       setIsPinging(prev => ({ ...prev, [device.id]: false }));
     }
@@ -218,18 +249,17 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
     onConnectDevice(newConn);
   };
 
-  // Check if a device is already configured and connected
-  const isDeviceConnected = (device: DetectedDevice) => {
-    return connections.some(
-      c => c.status === 'Connected' &&
-      (c.ipAddress === device.ipAddress || c.name.includes(device.name) || c.macAddress === device.macAddress)
-    );
-  };
+  const findConnectedConnection = (device: DetectedDevice) =>
+    connections.find(c => c.status === 'Connected' && connectionMatchesDevice(c, device));
 
   const filteredDevices = discoveredDevices.filter(dev => {
     if (familyFilter === 'All') return true;
     return dev.family === familyFilter;
   });
+
+  const scanModeLabel = probeCapability.transport === 'websocket'
+    ? 'WebSocket /ws probe'
+    : 'TCP probe on ports 23, 10001';
 
   return (
     <div className={`flex flex-col overflow-hidden rounded-3xl border border-border bg-surface text-foreground ${compact ? '' : ''}`}>
@@ -258,11 +288,12 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
             aria-label="Scan subnet"
             className="w-52"
             value={subnet}
+            isDisabled={isScanning || !canProbe}
             onChange={(key) => {
               if (key !== null) {
                 const next = String(key);
                 setSubnet(next);
-                handleScan(next);
+                if (canProbe) void handleScan(next);
               }
             }}
           >
@@ -285,7 +316,7 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
           <Button
             size="sm"
             variant="primary"
-            isDisabled={isScanning}
+            isDisabled={isScanning || !canProbe}
             onPress={() => handleScan(subnet)}
           >
             <RefreshCw className={`size-3.5 ${isScanning ? 'animate-spin' : ''}`} />
@@ -294,12 +325,23 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
         </div>
       </div>
 
+      {/* Probe availability notice */}
+      {!canProbe && (
+        <div className="flex items-start gap-2 border-b border-separator bg-background px-4 py-3 text-xs">
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <div>
+            <p className="font-semibold text-foreground">Live network probing is not available here</p>
+            <p className="mt-0.5 text-muted">{probeCapability.reason}</p>
+          </div>
+        </div>
+      )}
+
       {/* Live Scan Radar & Progress Indicator */}
       {isScanning && (
         <div className="flex items-center justify-between gap-3 border-b border-separator bg-background px-4 py-2.5 font-mono text-xs">
           <div className="flex items-center gap-2 text-accent">
             <Radio className="size-4" />
-            <span>Scanning {scanningIp}:23 (GVRET over IP & mDNS probe)...</span>
+            <span>Scanning {scanningIp} ({scanModeLabel})...</span>
           </div>
           <div className="flex w-48 items-center gap-3">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-default">
@@ -313,15 +355,11 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
         </div>
       )}
 
-      {/* Filter Tabs: All, CAN-Do (SuperSuave), WiCAN (MeatPi) */}
+      {/* Filter Tabs: All, WiCAN, CAN-Do, GVRET */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator bg-surface-secondary px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] text-muted">Firmware / Profile:</span>
-          {([
-            { id: 'All', label: 'All Devices' },
-            { id: 'CAN-Do', label: 'CAN-Do (SuperSuave FW)' },
-            { id: 'WiCAN', label: 'WiCAN (MeatPi Stock)' },
-          ] as const).map(tab => (
+          <span className="mr-1 text-[11px] text-muted">Profile:</span>
+          {FAMILY_TABS.map(tab => (
             <Button
               key={tab.id}
               size="sm"
@@ -344,20 +382,55 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
           <div className="space-y-3 rounded-lg border border-border bg-background py-10 text-center">
             <AlertCircle className="mx-auto size-8 text-muted" />
             <div className="mx-auto max-w-md">
-              <p className="text-sm font-semibold text-foreground">No hardware detected on {subnet}.x</p>
-              <p className="mt-1 text-xs text-muted">
-                Make sure your computer or tablet is connected to the device WiFi Access Point (e.g. <strong className="text-foreground">WiCAN_XXXX</strong> or <strong className="text-foreground">CAN-Do_WiFi</strong>) or change the subnet selector above.
-              </p>
+              {!hasScanned ? (
+                <>
+                  <p className="text-sm font-semibold text-foreground">No scan has run yet</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Select a subnet and press <strong className="text-foreground">Scan Subnet</strong> to probe hosts for GVRET TCP or WebSocket interfaces.
+                  </p>
+                </>
+              ) : scanError ? (
+                <>
+                  <p className="text-sm font-semibold text-foreground">Scan could not run</p>
+                  <p className="mt-1 text-xs text-muted">{scanError}</p>
+                </>
+              ) : discoveredDevices.length > 0 ? (
+                <>
+                  <p className="text-sm font-semibold text-foreground">No {familyFilter} devices found</p>
+                  <p className="mt-1 text-xs text-muted">
+                    {discoveredDevices.length} device{discoveredDevices.length === 1 ? '' : 's'} detected. Switch to All Devices to see them.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-foreground">No hardware detected on {subnet}.x</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Make sure your computer or tablet is connected to the device WiFi Access Point (e.g. <strong className="text-foreground">WiCAN_XXXX</strong> or <strong className="text-foreground">CAN-Do_WiFi</strong>) or change the subnet selector above.
+                  </p>
+                </>
+              )}
             </div>
-            <Button size="sm" variant="secondary" onPress={() => handleScan('192.168.4')}>
-              Probe 192.168.4.x (Default AP Mode)
-            </Button>
+            {canProbe && (
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={isScanning}
+                onPress={() => {
+                  setSubnet('192.168.4');
+                  void handleScan('192.168.4');
+                }}
+              >
+                Probe 192.168.4.x (Default AP Mode)
+              </Button>
+            )}
           </div>
         ) : (
           filteredDevices.map(device => {
-            const isConnected = isDeviceConnected(device);
-            const pingMs = devicePings[device.id];
-            const isDevicePinging = isPinging[device.id];
+            const activeConnection = findConnectedConnection(device);
+            const isConnected = Boolean(activeConnection);
+            const ping = devicePings[device.id];
+            const isDevicePinging = Boolean(isPinging[device.id]);
+            const knownProfile = Boolean(device.firmwareVersion);
 
             return (
               <div
@@ -388,21 +461,33 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                       )}
                     </div>
 
-                    <p className="text-xs text-muted">
-                      {device.model} • FW: <span className="font-mono text-foreground">{device.firmwareVersion}</span>
-                    </p>
+                    {device.model && (
+                      <p className="text-xs text-muted">
+                        {device.model}
+                        {device.firmwareVersion && (
+                          <> • FW: <span className="font-mono text-foreground">{device.firmwareVersion}</span></>
+                        )}
+                      </p>
+                    )}
 
                     {/* Network & Protocol Info */}
                     <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
                       <span className="rounded border border-border bg-surface px-2 py-0.5 font-bold text-accent">
                         {device.ipAddress}:{device.tcpPort}
                       </span>
-                      <span className="rounded border border-border bg-surface px-2 py-0.5 text-foreground">
-                        {device.hostname}
-                      </span>
+                      {device.hostname && device.hostname !== device.ipAddress && (
+                        <span className="rounded border border-border bg-surface px-2 py-0.5 text-foreground">
+                          {device.hostname}
+                        </span>
+                      )}
                       <span className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-muted">
-                        MAC: {device.macAddress}
+                        {device.protocol}
                       </span>
+                      {device.macAddress && (
+                        <span className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-muted">
+                          MAC: {device.macAddress}
+                        </span>
+                      )}
                     </div>
 
                     {/* Telemetry Pills: Channel Count, Speed, Battery Voltage, RSSI */}
@@ -414,7 +499,9 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                             ? `${device.buses.length} Independent Buses (${device.buses.filter(b => b.canFdEnabled).length}× FD, ${device.buses.filter(b => !b.canFdEnabled).length}× Classic)`
                             : device.supportsCanFd
                               ? 'CAN FD Controller (Up to 64B / 8 Mbps)'
-                              : '1x Classic CAN (ESP32-C3 TWAI • Classic Only)'}
+                              : device.supportsCanFd === false
+                                ? '1x Classic CAN (ESP32-C3 TWAI • Classic Only)'
+                                : '1× CAN channel detected'}
                         </span>
                       </span>
 
@@ -431,24 +518,28 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                         <Chip size="sm" variant="soft" color="accent">
                           <Chip.Label className="font-mono font-bold">CAN FD Ready</Chip.Label>
                         </Chip>
-                      ) : (
+                      ) : device.supportsCanFd === false ? (
                         <Chip size="sm" variant="secondary">
                           <Chip.Label className="font-mono">Classic CAN</Chip.Label>
                         </Chip>
-                      )}
+                      ) : null}
 
-                      {device.family === 'CAN-Do' && (
+                      {knownProfile && device.family === 'CAN-Do' && (
                         <Chip size="sm" variant="soft" color="accent">
                           <Chip.Label className="font-mono">SuperSuave/can-do</Chip.Label>
                         </Chip>
                       )}
 
                       {(!device.buses || device.buses.length <= 1) && (
-                        <span className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-foreground">
+                        <span
+                          className="flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-foreground"
+                          title="Bitrate is configured on the interface and is not read from the device"
+                        >
                           <Gauge className="size-3 text-warning" />
                           <span>
-                            {device.activeBitrate / 1000}k
-                            {device.canFdEnabled && device.dataBitrate ? ` / ${device.dataBitrate / 1000000}M FD` : ' bps'}
+                            {knownProfile
+                              ? `${device.activeBitrate / 1000}k${device.canFdEnabled && device.dataBitrate ? ` / ${device.dataBitrate / 1000000}M FD` : ' bps'}`
+                              : `${device.activeBitrate / 1000}k default`}
                           </span>
                         </span>
                       )}
@@ -467,17 +558,25 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                         </span>
                       )}
 
-                      {pingMs !== undefined && (
+                      {ping && ping.reachable && ping.latencyMs !== undefined && (
                         <Chip size="sm" variant="soft" color="success">
-                          <Chip.Label className="font-mono font-semibold">Ping: {pingMs}ms</Chip.Label>
+                          <Chip.Label className="font-mono font-semibold">Ping: {ping.latencyMs}ms</Chip.Label>
                         </Chip>
+                      )}
+
+                      {ping && !ping.reachable && (
+                        <span title={ping.error || 'No response'}>
+                          <Chip size="sm" variant="soft" color="danger">
+                            <Chip.Label className="font-mono font-semibold">Unreachable</Chip.Label>
+                          </Chip>
+                        </span>
                       )}
                     </div>
                   </div>
 
                   {/* Right Column: Actions */}
                   <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-                    {isConnected ? (
+                    {isConnected && activeConnection ? (
                       <div className="flex items-center gap-2">
                         <Chip size="sm" variant="soft" color="success" className="h-8">
                           <CheckCircle2 className="size-3.5" />
@@ -488,10 +587,7 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
                           <Button
                             size="sm"
                             variant="ghost"
-                            onPress={() => {
-                              const match = connections.find(c => c.ipAddress === device.ipAddress);
-                              if (match) onDisconnectDevice(match.id);
-                            }}
+                            onPress={() => onDisconnectDevice(activeConnection.id)}
                           >
                             Disconnect
                           </Button>

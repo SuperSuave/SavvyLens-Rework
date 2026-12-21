@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const net = require('net');
 const path = require('path');
+const { probeTcp } = require('./tcpProbe.cjs');
 
 let currentClientSocket = null;
 let tcpSessionCounter = 0;
@@ -13,6 +14,10 @@ function closeActiveTcpSocket() {
     sock.destroy();
   }
 }
+
+ipcMain.handle('tcp:probe', async (_event, { ip, port, timeoutMs } = {}) => {
+  return probeTcp(ip, port, timeoutMs);
+});
 
 ipcMain.handle('tcp:connect', (event, { ip, port, timeoutMs = 5000 } = {}) => {
   const trimmedIp = typeof ip === 'string' ? ip.trim() : '';

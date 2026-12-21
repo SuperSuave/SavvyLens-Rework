@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  probeTcp: (ip, port, timeoutMs = 800) =>
+    ipcRenderer.invoke('tcp:probe', { ip, port, timeoutMs }),
   connectTcp: (ip, port, timeoutMs = 5000) =>
     ipcRenderer.invoke('tcp:connect', { ip, port, timeoutMs }),
   sendTcp: (bytes) =>

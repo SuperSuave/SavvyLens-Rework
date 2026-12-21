@@ -75,13 +75,13 @@ export interface DetectedDevice {
   id: string;
   name: string;
   family: DeviceFamily;
-  model: string;
+  model?: string;
   ipAddress: string;
   tcpPort: number;
   protocol: 'GVRET_IP' | 'CAN-Do_TCP' | 'WebSocket' | 'MQTT';
-  macAddress: string;
-  hostname: string;
-  firmwareVersion: string;
+  macAddress?: string;
+  hostname?: string;
+  firmwareVersion?: string;
   rssi?: number; // dBm e.g. -55
   channelCount: number; // 1, 2, or more CAN channels
   activeBitrate: number; // nominal arbitration bitrate e.g. 500000
