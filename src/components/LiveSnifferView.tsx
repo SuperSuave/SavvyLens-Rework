@@ -21,19 +21,27 @@ import { describeBitDifference } from '../utils/baselineAnalysis';
 import {
   BehaviorFilterConfig,
   DetectorMode,
+  BehaviorAnalysisResult,
   FrameBehaviorAnnotation,
   IdBehaviorSummary,
-  analyzeFrameBehaviors,
   loadSavedFilterConfig,
   saveFilterConfigToStorage,
   normalizeCanIdKey,
   appendFilterRule,
   appendManualIgnoreByte,
 } from '../utils/canBehaviorFilter';
+import { IncrementalBehaviorAnalyzer } from '../utils/behaviorAnalyzer';
 import { FilterSidebarPanel, DiscoveredCanIdItem } from './FilterSidebarPanel';
 import { ByteContextMenu, ByteContextMenuState } from './ByteContextMenu';
 import { decodeDbcSignal, getSignalByteSpan, lengthToDlc } from '../utils/canFd';
 import { getBusBadgeClass, GlobalBusDescriptor, makeBusIdKey } from '../utils/busManager';
+import {
+  FrameIndex,
+  findTimestampRange,
+  getPrefixTrimUpdate,
+  isAppendOnlyFrameUpdate,
+  updateFrameIndex,
+} from '../utils/liveFrameIndex';
 
 export interface SnifferIdRow {
   id: string;
@@ -205,6 +213,54 @@ interface LiveSnifferViewProps {
 }
 
 type FilterMode = 'all' | 'changed' | 'diverged' | 'new_ids' | 'fd' | 'rx' | 'tx';
+
+interface TraceEntry {
+  frame: CANFrame;
+  annotation: FrameBehaviorAnnotation;
+  originalIndex: number;
+}
+
+interface TraceView {
+  entries: TraceEntry[];
+  flatFrames: CANFrame[];
+  /** Leading entries whose frame and order did not change since the previous update. */
+  stablePrefixCount: number;
+}
+
+interface TraceCache {
+  framesRef: CANFrame[];
+  length: number;
+  entries: TraceEntry[];
+  flatFrames: CANFrame[];
+  filterMode: FilterMode;
+  selectedBusFilter: 'all' | number;
+  searchTokens: string[];
+  traceSortBy: 'time' | 'id' | 'bus' | 'dlc' | 'name' | 'period' | 'count';
+  traceSortAsc: boolean;
+  pulseToken: unknown;
+  baselineToken: unknown;
+}
+
+interface SnifferCache {
+  framesRef: CANFrame[];
+  length: number;
+  map: Map<string, SnifferIdRow>;
+  filterMode: FilterMode;
+  selectedBusFilter: 'all' | number;
+  searchTokens: string[];
+  snifferSortBy: 'id' | 'period' | 'count' | 'activity';
+  snifferSortAsc: boolean;
+}
+
+interface RowOffsetsCache {
+  entries: TraceEntry[];
+  offsets: Float64Array;
+  count: number;
+  height: number;
+  estimateFn: (frame: CANFrame) => number;
+}
+
+const EMPTY_SNIFFER_ROWS: SnifferIdRow[] = [];
 
 const QUICK_FILTER_LABELS: Record<FilterMode, string> = {
   all: 'All',
@@ -557,21 +613,70 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   // SavvyLens Multi-Search Tokenizer (Supports comma/space separated queries & D1-D8 bytes)
   const searchTokens = useMemo(() => parseSearchTokens(searchTerm), [searchTerm]);
 
-  // Single-pass O(N) Behavior Analysis Engine (Rules, Known-Change Notch, Cadence Shift, Repeat Burst)
-  const behaviorAnalysis = useMemo(
-    () => analyzeFrameBehaviors(frames, behaviorConfig),
-    [frames, behaviorConfig]
-  );
+  // Incremental per-ID index; only new frames are added on live appends
+  const frameIndexRef = React.useRef<FrameIndex | null>(null);
+  const frameIndex = useMemo<FrameIndex>(() => {
+    const next = updateFrameIndex(frameIndexRef.current, frames);
+    frameIndexRef.current = next;
+    return next;
+  }, [frames]);
 
-  // Discovered CAN IDs for the sidebar checklist
+  // Incremental behavior analysis: only new frames are processed on live appends
+  const behaviorAnalyzerCacheRef = React.useRef<{
+    config: BehaviorFilterConfig;
+    analyzer: IncrementalBehaviorAnalyzer;
+    result: BehaviorAnalysisResult | null;
+    framesRef: CANFrame[];
+  } | null>(null);
+  const behaviorAnalysis = useMemo<BehaviorAnalysisResult>(() => {
+    const cache = behaviorAnalyzerCacheRef.current;
+    if (
+      cache &&
+      cache.config === behaviorConfig &&
+      cache.result &&
+      isAppendOnlyFrameUpdate(cache.framesRef, cache.result.annotations.length, frames)
+    ) {
+      if (frames === cache.framesRef) return cache.result;
+      const start = cache.result.annotations.length;
+      if (frames.length > start) {
+        cache.result = cache.analyzer.append(frames.slice(start));
+        cache.framesRef = frames;
+      }
+      return cache.result;
+    }
+    if (cache && cache.config === behaviorConfig && cache.result) {
+      const trimUpdate = getPrefixTrimUpdate(cache.framesRef, cache.result.annotations.length, frames);
+      if (trimUpdate) {
+        cache.result = cache.analyzer.trimAndAppend(trimUpdate.dropCount, trimUpdate.appended);
+        cache.framesRef = frames;
+        return cache.result;
+      }
+    }
+
+    const analyzer = new IncrementalBehaviorAnalyzer(behaviorConfig);
+    const result = analyzer.append(frames);
+    behaviorAnalyzerCacheRef.current = { config: behaviorConfig, analyzer, result, framesRef: frames };
+    return result;
+  }, [frames, behaviorConfig]);
+
+  // Discovered CAN IDs for the sidebar checklist (updated incrementally)
+  const discoveredCacheRef = React.useRef<{
+    framesRef: CANFrame[];
+    length: number;
+    map: Map<string, DiscoveredCanIdItem>;
+  } | null>(null);
   const discoveredIds = useMemo<DiscoveredCanIdItem[]>(() => {
-    const map = new Map<string, DiscoveredCanIdItem>();
-    for (let i = 0; i < frames.length; i++) {
+    let cache = discoveredCacheRef.current;
+    if (!cache || !isAppendOnlyFrameUpdate(cache.framesRef, cache.length, frames)) {
+      cache = { framesRef: frames, length: 0, map: new Map<string, DiscoveredCanIdItem>() };
+      discoveredCacheRef.current = cache;
+    }
+    for (let i = cache.length; i < frames.length; i++) {
       const f = frames[i];
       const idKey = normalizeCanIdKey(f.id);
-      const existing = map.get(idKey);
+      const existing = cache.map.get(idKey);
       if (!existing) {
-        map.set(idKey, {
+        cache.map.set(idKey, {
           idKey,
           displayId: f.id,
           decimalId: f.decimalId,
@@ -583,7 +688,9 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         if (f.name && !existing.name) existing.name = f.name;
       }
     }
-    return Array.from(map.values()).sort((a, b) => a.decimalId - b.decimalId);
+    cache.length = frames.length;
+    cache.framesRef = frames;
+    return Array.from(cache.map.values()).sort((a, b) => a.decimalId - b.decimalId);
   }, [frames]);
 
   // Right-click Byte Context Menu Handlers
@@ -680,25 +787,15 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     return count;
   }, [behaviorConfig]);
 
-  // Count frames per bus channel for the Bus Filter selector
-  const busCounts = useMemo(() => {
-    const counts = new Map<number, number>();
-    for (let i = 0; i < frames.length; i++) {
-      const b = frames[i].bus;
-      counts.set(b, (counts.get(b) || 0) + 1);
-    }
-    return counts;
-  }, [frames]);
-
   const busFilterOptions = useMemo(() => {
     const busSet = new Set<number>();
     globalBuses.forEach(gb => busSet.add(gb.globalBus));
-    busCounts.forEach((_, b) => busSet.add(b));
+    frameIndex.busCounts.forEach((_, b) => busSet.add(b));
     return Array.from(busSet)
       .sort((a, b) => a - b)
       .map(busNum => {
         const meta = globalBuses.find(gb => gb.globalBus === busNum);
-        const count = busCounts.get(busNum) || 0;
+        const count = frameIndex.busCounts.get(busNum) || 0;
         const typeTag = meta ? (meta.canFdEnabled ? 'FD' : 'Classic') : '';
         return {
           bus: busNum,
@@ -706,30 +803,23 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           label: `can${busNum}${typeTag ? ` (${typeTag})` : ''} · ${count}`,
         };
       });
-  }, [globalBuses, busCounts]);
+  }, [globalBuses, frameIndex]);
 
   // SavvyLens Enhanced Search & Filtering Engine with Smart Secondary Trace Sort
-  const filteredTraceEntries = useMemo(() => {
-    const entries: Array<{
-      frame: CANFrame;
-      annotation: FrameBehaviorAnnotation;
-      originalIndex: number;
-    }> = [];
+  // Incremental: append-only updates only filter/sort the new frames.
+  const traceCacheRef = React.useRef<TraceCache | null>(null);
+  const traceView = useMemo<TraceView>(() => {
+    const pulseToken = filterMode === 'diverged' ? latchedPulses : null;
+    const baselineToken = filterMode === 'diverged' ? baselineMap : null;
+    const pulseIdSet = filterMode === 'diverged'
+      ? new Set(Array.from(latchedPulses.values()).map(p => p.canId.toLowerCase()))
+      : null;
 
-    for (let i = 0; i < frames.length; i++) {
-      const frame = frames[i];
-      if (selectedBusFilter !== 'all' && frame.bus !== selectedBusFilter) continue;
-      const annotation = behaviorAnalysis.annotations[i];
-      if (!annotation || !annotation.passesFilter) continue;
-
-      // Filter mode condition
+    const matchExtra = (frame: CANFrame, annotation: FrameBehaviorAnnotation): boolean => {
       if (filterMode === 'changed') {
-        const hasChanges = annotation.effectiveChangedBytes.some(Boolean);
-        if (!hasChanges) continue;
+        if (!annotation.effectiveChangedBytes.some(Boolean)) return false;
       } else if (filterMode === 'diverged') {
-        const hasPulse = Array.from(latchedPulses.values()).some(
-          p => p.canId.toLowerCase() === frame.id.toLowerCase()
-        );
+        const hasPulse = pulseIdSet ? pulseIdSet.has(frame.id.toLowerCase()) : false;
         const base = baselineMap.get(frame.id);
         const isDiverged =
           base &&
@@ -740,25 +830,34 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
             }
             return b !== base.baselineData[idx];
           });
-        if (!hasPulse && !isDiverged) continue;
+        if (!hasPulse && !isDiverged) return false;
       } else if (filterMode === 'new_ids') {
-        if (!frame.isNewId) continue;
+        if (!frame.isNewId) return false;
       } else if (filterMode === 'fd') {
-        if (!frame.isFd && frame.data.length <= 8) continue;
+        if (!frame.isFd && frame.data.length <= 8) return false;
       } else if (filterMode === 'rx') {
-        if (frame.direction !== 'RX') continue;
+        if (frame.direction !== 'RX') return false;
       } else if (filterMode === 'tx') {
-        if (frame.direction !== 'TX') continue;
+        if (frame.direction !== 'TX') return false;
       }
 
       // Enhanced Multi-Search (comma/space separated, D1-D64 bytes, data hex, IDs)
-      if (!matchSearchQuery(searchTokens, frame)) continue;
+      return matchSearchQuery(searchTokens, frame);
+    };
 
-      entries.push({ frame, annotation, originalIndex: i });
-    }
+    const buildEntry = (
+      frame: CANFrame,
+      annotation: FrameBehaviorAnnotation,
+      index: number
+    ): TraceEntry | null => {
+      if (selectedBusFilter !== 'all' && frame.bus !== selectedBusFilter) return null;
+      if (!annotation || !annotation.passesFilter) return null;
+      if (!matchExtra(frame, annotation)) return null;
+      return { frame, annotation, originalIndex: index };
+    };
 
-    // Smart Sorting for Trace Stream: Primary chosen metric + Secondary arrival order (never random)
-    entries.sort((a, b) => {
+    // Primary chosen metric + secondary arrival order (never random)
+    const compareEntries = (a: TraceEntry, b: TraceEntry): number => {
       let primaryDiff = 0;
       if (traceSortBy === 'time') {
         primaryDiff = a.frame.timestamp - b.frame.timestamp;
@@ -775,34 +874,211 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       } else if (traceSortBy === 'count') {
         primaryDiff = (a.frame.count || 0) - (b.frame.count || 0);
       }
-
-      if (primaryDiff !== 0) {
-        return traceSortAsc ? primaryDiff : -primaryDiff;
-      }
-
-      // Secondary sort is ALWAYS the exact arrival order (originalIndex)
+      if (primaryDiff !== 0) return traceSortAsc ? primaryDiff : -primaryDiff;
       return a.originalIndex - b.originalIndex;
-    });
+    };
 
-    return entries;
+    const defaultTimeAsc = traceSortBy === 'time' && traceSortAsc;
+    const prev = traceCacheRef.current;
+    const depsMatch = prev !== null &&
+      prev.filterMode === filterMode &&
+      prev.selectedBusFilter === selectedBusFilter &&
+      prev.searchTokens === searchTokens &&
+      prev.traceSortBy === traceSortBy &&
+      prev.traceSortAsc === traceSortAsc &&
+      prev.pulseToken === pulseToken &&
+      prev.baselineToken === baselineToken;
+
+    if (depsMatch && prev && isAppendOnlyFrameUpdate(prev.framesRef, prev.length, frames)) {
+      const changedFrom = behaviorAnalysis.changedFromIndex ?? 0;
+
+      if (defaultTimeAsc) {
+        let monotonic = true;
+        let lastTs = prev.length > 0 ? prev.framesRef[prev.length - 1].timestamp : -Infinity;
+        for (let i = prev.length; i < frames.length; i++) {
+          if (frames[i].timestamp < lastTs) {
+            monotonic = false;
+            break;
+          }
+          lastTs = frames[i].timestamp;
+        }
+        if (monotonic) {
+          const entries = prev.entries;
+          const flatFrames = prev.flatFrames;
+          let stablePrefixCount = entries.length;
+          if (changedFrom < prev.length) {
+            // Behavior changes reached back into existing entries: drop the affected suffix
+            let keep = entries.length;
+            while (keep > 0 && entries[keep - 1].originalIndex >= changedFrom) keep--;
+            if (keep < entries.length) {
+              entries.length = keep;
+              flatFrames.length = keep;
+            }
+            stablePrefixCount = keep;
+          }
+          for (let i = changedFrom; i < frames.length; i++) {
+            const entry = buildEntry(frames[i], behaviorAnalysis.annotations[i], i);
+            if (entry) {
+              entries.push(entry);
+              flatFrames.push(entry.frame);
+            }
+          }
+          prev.framesRef = frames;
+          prev.length = frames.length;
+          return { entries, flatFrames, stablePrefixCount };
+        }
+      } else if (changedFrom >= prev.length) {
+        // Append-only and no retroactive changes: merge the new entries into the sorted list
+        const newEntries: TraceEntry[] = [];
+        for (let i = prev.length; i < frames.length; i++) {
+          const entry = buildEntry(frames[i], behaviorAnalysis.annotations[i], i);
+          if (entry) newEntries.push(entry);
+        }
+        newEntries.sort(compareEntries);
+        const oldEntries = prev.entries;
+        const merged = new Array<TraceEntry>(oldEntries.length + newEntries.length);
+        let ai = 0;
+        let bi = 0;
+        let mi = 0;
+        while (ai < oldEntries.length && bi < newEntries.length) {
+          if (compareEntries(oldEntries[ai], newEntries[bi]) <= 0) merged[mi++] = oldEntries[ai++];
+          else merged[mi++] = newEntries[bi++];
+        }
+        while (ai < oldEntries.length) merged[mi++] = oldEntries[ai++];
+        while (bi < newEntries.length) merged[mi++] = newEntries[bi++];
+        const flatFrames = new Array<CANFrame>(merged.length);
+        for (let i = 0; i < merged.length; i++) flatFrames[i] = merged[i].frame;
+        prev.entries = merged;
+        prev.flatFrames = flatFrames;
+        prev.framesRef = frames;
+        prev.length = frames.length;
+        return { entries: merged, flatFrames, stablePrefixCount: 0 };
+      }
+    }
+
+    if (depsMatch && prev && defaultTimeAsc) {
+      const trimUpdate = getPrefixTrimUpdate(prev.framesRef, prev.length, frames);
+      if (trimUpdate) {
+        const entries = prev.entries;
+        const flatFrames = prev.flatFrames;
+        let cut = 0;
+        while (cut < entries.length && entries[cut].originalIndex < trimUpdate.dropCount) cut++;
+        if (cut > 0) {
+          entries.splice(0, cut);
+          flatFrames.splice(0, cut);
+        }
+        for (let i = 0; i < entries.length; i++) {
+          entries[i].originalIndex -= trimUpdate.dropCount;
+        }
+
+        const changedFrom = behaviorAnalysis.changedFromIndex ?? 0;
+        let keep = entries.length;
+        while (keep > 0 && entries[keep - 1].originalIndex >= changedFrom) keep--;
+        if (keep < entries.length) {
+          entries.length = keep;
+          flatFrames.length = keep;
+        }
+        for (let i = changedFrom; i < frames.length; i++) {
+          const entry = buildEntry(frames[i], behaviorAnalysis.annotations[i], i);
+          if (entry) {
+            entries.push(entry);
+            flatFrames.push(entry.frame);
+          }
+        }
+        prev.framesRef = frames;
+        prev.length = frames.length;
+        return { entries, flatFrames, stablePrefixCount: 0 };
+      }
+    }
+
+    // Full rebuild (initial load, non-time sort trim, sort/search/filter change, or baseline invalidation)
+    const entries: TraceEntry[] = [];
+    for (let i = 0; i < frames.length; i++) {
+      const entry = buildEntry(frames[i], behaviorAnalysis.annotations[i], i);
+      if (entry) entries.push(entry);
+    }
+    if (!defaultTimeAsc) entries.sort(compareEntries);
+    const flatFrames = new Array<CANFrame>(entries.length);
+    for (let i = 0; i < entries.length; i++) flatFrames[i] = entries[i].frame;
+
+    traceCacheRef.current = {
+      framesRef: frames,
+      length: frames.length,
+      entries,
+      flatFrames,
+      filterMode,
+      selectedBusFilter,
+      searchTokens,
+      traceSortBy,
+      traceSortAsc,
+      pulseToken,
+      baselineToken,
+    };
+    return { entries, flatFrames, stablePrefixCount: 0 };
   }, [frames, behaviorAnalysis, filterMode, selectedBusFilter, searchTokens, traceSortBy, traceSortAsc, latchedPulses, baselineMap]);
 
-  const filteredFrames = useMemo(
-    () => filteredTraceEntries.map(entry => entry.frame),
-    [filteredTraceEntries]
-  );
+  const filteredTraceEntries = traceView.entries;
+  const filteredFrames = traceView.flatFrames;
 
   // Sync filtered frames upward so Export Filtered CSV always matches the live view
   useEffect(() => {
-    onFilteredFramesChange?.(filteredFrames);
-  }, [filteredFrames, onFilteredFramesChange]);
+    onFilteredFramesChange?.(traceView.flatFrames);
+  }, [traceView, onFilteredFramesChange]);
 
   // SavvyLens Aggregated Sniffer Engine (Grouped by Unique CAN ID with Behavior Summaries & Known-Noise Suppression)
+  // Only updated while the Sniffer view is visible; append-only updates scan only new frames.
+  const aggregatedSnifferCacheRef = React.useRef<SnifferCache | null>(null);
   const aggregatedSnifferRows = useMemo<SnifferIdRow[]>(() => {
-    const map = new Map<string, SnifferIdRow>();
-    const currentTime = frames.length > 0 ? frames[frames.length - 1].timestamp : 0;
+    if (viewMode !== 'sniffer') {
+      aggregatedSnifferCacheRef.current = null;
+      return EMPTY_SNIFFER_ROWS;
+    }
 
-    for (let i = 0; i < frames.length; i++) {
+    const prev = aggregatedSnifferCacheRef.current;
+    const changedFrom = behaviorAnalysis.changedFromIndex ?? 0;
+    const depsMatch = prev !== null &&
+      prev.filterMode === filterMode &&
+      prev.selectedBusFilter === selectedBusFilter &&
+      prev.searchTokens === searchTokens &&
+      prev.snifferSortBy === snifferSortBy &&
+      prev.snifferSortAsc === snifferSortAsc;
+
+    const map = new Map<string, SnifferIdRow>();
+    let startIndex = 0;
+    let canReuse = false;
+
+    if (depsMatch && prev) {
+      if (isAppendOnlyFrameUpdate(prev.framesRef, prev.length, frames) && changedFrom >= prev.length) {
+        canReuse = true;
+        startIndex = prev.length;
+      } else {
+        const trimUpdate = getPrefixTrimUpdate(prev.framesRef, prev.length, frames);
+        if (trimUpdate && changedFrom >= prev.length - trimUpdate.dropCount) {
+          // Drop the contribution of trimmed frames; rows whose frames all left the buffer disappear
+          const droppedCounts = new Map<string, number>();
+          for (let i = 0; i < trimUpdate.dropCount; i++) {
+            const dropped = prev.framesRef[i];
+            const busIdKey = makeBusIdKey(dropped.bus, dropped.id);
+            droppedCounts.set(busIdKey, (droppedCounts.get(busIdKey) || 0) + 1);
+          }
+          droppedCounts.forEach((dec, busIdKey) => {
+            const row = prev.map.get(busIdKey);
+            if (!row) return;
+            const nextCount = (row.count || 0) - dec;
+            if (nextCount <= 0) prev.map.delete(busIdKey);
+            else row.count = nextCount;
+          });
+          canReuse = true;
+          startIndex = prev.length - trimUpdate.dropCount;
+        }
+      }
+    }
+
+    if (canReuse && prev) {
+      prev.map.forEach((row, key) => map.set(key, row));
+    }
+
+    for (let i = startIndex; i < frames.length; i++) {
       const f = frames[i];
       if (selectedBusFilter !== 'all' && f.bus !== selectedBusFilter) continue;
       const ann = behaviorAnalysis.annotations[i];
@@ -889,6 +1165,18 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       }
     }
 
+    aggregatedSnifferCacheRef.current = {
+      framesRef: frames,
+      length: frames.length,
+      map,
+      filterMode,
+      selectedBusFilter,
+      searchTokens,
+      snifferSortBy,
+      snifferSortAsc,
+    };
+    const currentTime = frames.length > 0 ? frames[frames.length - 1].timestamp : 0;
+
     let list = Array.from(map.values()).map(r => ({
       ...r,
       lastDeltaSec: Number((currentTime - r.timestamp).toFixed(2)),
@@ -923,7 +1211,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     });
 
     return list;
-  }, [frames, behaviorAnalysis, searchTokens, filterMode, selectedBusFilter, snifferSortBy, snifferSortAsc]);
+  }, [viewMode, frames, behaviorAnalysis, searchTokens, filterMode, selectedBusFilter, snifferSortBy, snifferSortAsc]);
 
   // Share the unique ID count with the status bar while grouped Sniffer rows are shown
   useEffect(() => {
@@ -938,16 +1226,44 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     return byteRows === 1 ? 38 : 16 + byteRows * 28;
   }, [traceColumns.data]);
 
+  const rowOffsetsCacheRef = React.useRef<RowOffsetsCache | null>(null);
   const rowOffsets = useMemo(() => {
-    const offsets = new Float64Array(filteredTraceEntries.length + 1);
+    const entries = traceView.entries;
+    const count = entries.length;
+    const prev = rowOffsetsCacheRef.current;
+    let offsets: Float64Array;
     let acc = 0;
-    for (let i = 0; i < filteredTraceEntries.length; i++) {
-      offsets[i] = acc;
-      acc += estimateTraceRowHeight(filteredTraceEntries[i].frame);
+
+    if (prev && prev.entries === entries && prev.estimateFn === estimateTraceRowHeight) {
+      offsets = prev.offsets;
+      if (count + 1 > offsets.length) {
+        const grown = new Float64Array(Math.max(count + 1, offsets.length * 2));
+        grown.set(offsets);
+        offsets = grown;
+      }
+      const stable = Math.min(prev.count, count, Math.max(0, traceView.stablePrefixCount));
+      acc = offsets[stable] || 0;
+      for (let i = stable; i < count; i++) {
+        offsets[i] = acc;
+        acc += estimateTraceRowHeight(entries[i].frame);
+      }
+    } else {
+      offsets = new Float64Array(count + 1);
+      for (let i = 0; i < count; i++) {
+        offsets[i] = acc;
+        acc += estimateTraceRowHeight(entries[i].frame);
+      }
     }
-    offsets[filteredTraceEntries.length] = acc;
+    offsets[count] = acc;
+    rowOffsetsCacheRef.current = {
+      entries,
+      offsets,
+      count,
+      height: acc,
+      estimateFn: estimateTraceRowHeight,
+    };
     return offsets;
-  }, [filteredTraceEntries, estimateTraceRowHeight]);
+  }, [traceView, estimateTraceRowHeight]);
 
   const totalRows = filteredTraceEntries.length;
   const totalHeight = rowOffsets[totalRows] || 0;
@@ -967,8 +1283,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   const startIndex = Math.max(0, findRowAtScroll(scrollTop) - bufferCount);
   const endIndex = Math.min(totalRows, findRowAtScroll(scrollTop + containerHeight) + bufferCount + 1);
   const visibleEntries = useMemo(() => {
-    return filteredTraceEntries.slice(startIndex, endIndex);
-  }, [filteredTraceEntries, startIndex, endIndex]);
+    return traceView.entries.slice(startIndex, endIndex);
+  }, [traceView, startIndex, endIndex]);
   const topPadding = rowOffsets[startIndex] || 0;
   const bottomPadding = Math.max(0, totalHeight - (rowOffsets[endIndex] || 0));
 
@@ -1022,7 +1338,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     snifferSortAsc,
     viewMode,
     selectedFrame,
-    filteredFrames,
+    traceView,
     aggregatedSnifferRows,
     containerHeight,
     rowOffsets
@@ -1064,29 +1380,106 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   };
 
   // SavvyLens Signal Type Heuristic Analysis (bounded to last 250 frames for instant speed)
+  const signalAnalysisCacheRef = React.useRef<{
+    selectedFrame: CANFrame;
+    idFrames: CANFrame[];
+    count: number;
+    result: FrameSignalAnalysis;
+  } | null>(null);
   const signalAnalysis = useMemo<FrameSignalAnalysis | null>(() => {
     if (!selectedFrame) return null;
-    const allMatching = frames.filter(f => f.id.toLowerCase() === selectedFrame.id.toLowerCase());
-    const framesForId = allMatching.length > 250 ? allMatching.slice(allMatching.length - 250) : allMatching;
-    return analyzeFrameSignals(framesForId, selectedFrame);
-  }, [selectedFrame, frames]);
+    const idFrames = frameIndex.byId.get(normalizeCanIdKey(selectedFrame.id)) ?? [];
+    const cached = signalAnalysisCacheRef.current;
+    if (
+      cached &&
+      cached.selectedFrame === selectedFrame &&
+      cached.idFrames === idFrames &&
+      cached.count === idFrames.length
+    ) {
+      return cached.result;
+    }
+    const framesForId = idFrames.length > 250 ? idFrames.slice(idFrames.length - 250) : idFrames;
+    const result = analyzeFrameSignals(framesForId, selectedFrame);
+    signalAnalysisCacheRef.current = { selectedFrame, idFrames, count: idFrames.length, result };
+    return result;
+  }, [selectedFrame, frameIndex]);
 
-  // SavvyLens Surrounding Event Correlation Analysis
+  // SavvyLens Surrounding Event Correlation Analysis (binary-search window when timestamps ascend)
+  const correlatedCacheRef = React.useRef<{
+    selectedFrame: CANFrame;
+    windowMs: number;
+    start: number;
+    end: number;
+    firstFrame: CANFrame | undefined;
+    lastFrame: CANFrame | undefined;
+    result: CorrelatedEvent[];
+  } | null>(null);
   const correlatedEvents = useMemo<CorrelatedEvent[]>(() => {
     if (!selectedFrame || frames.length === 0) return [];
-    return analyzeSurroundingCorrelations(frames, selectedFrame, correlationWindowMs);
-  }, [selectedFrame, frames, correlationWindowMs]);
+    if (!frameIndex.timestampsAscending) {
+      return analyzeSurroundingCorrelations(frames, selectedFrame, correlationWindowMs);
+    }
+
+    const sampleTs = Math.abs(selectedFrame.timestamp);
+    let windowDelta = correlationWindowMs / 1000;
+    if (sampleTs > 1000000) {
+      windowDelta = correlationWindowMs * 1000;
+    } else if (sampleTs > 10000) {
+      windowDelta = correlationWindowMs;
+    }
+
+    const targetTs = selectedFrame.timestamp;
+    const range = findTimestampRange(frames, targetTs - windowDelta, targetTs + windowDelta);
+    const firstFrame = frames[range.start];
+    const lastFrame = frames[range.end - 1];
+    const cached = correlatedCacheRef.current;
+    if (
+      cached &&
+      cached.selectedFrame === selectedFrame &&
+      cached.windowMs === correlationWindowMs &&
+      cached.start === range.start &&
+      cached.end === range.end &&
+      cached.firstFrame === firstFrame &&
+      cached.lastFrame === lastFrame
+    ) {
+      return cached.result;
+    }
+
+    // analyzeSurroundingCorrelations excludes the target ID before its window scan. If the
+    // window only has the target ID, pass the full buffer so its nearest-ID fallback still works.
+    const targetIdNorm = selectedFrame.id.trim().toLowerCase();
+    let hasOtherId = false;
+    for (let i = range.start; i < range.end; i++) {
+      if (frames[i].id.trim().toLowerCase() !== targetIdNorm) {
+        hasOtherId = true;
+        break;
+      }
+    }
+    const result = hasOtherId
+      ? analyzeSurroundingCorrelations(frames.slice(range.start, range.end), selectedFrame, correlationWindowMs)
+      : analyzeSurroundingCorrelations(frames, selectedFrame, correlationWindowMs);
+    correlatedCacheRef.current = {
+      selectedFrame,
+      windowMs: correlationWindowMs,
+      start: range.start,
+      end: range.end,
+      firstFrame,
+      lastFrame,
+      result,
+    };
+    return result;
+  }, [selectedFrame, frames, frameIndex, correlationWindowMs]);
 
   // SavvyLens Previous 5 and Next 5 States Computation
   const messageStates = useMemo<MessageStateHistory | null>(() => {
     if (!selectedFrame) return null;
 
-    const allIdFrames = frames.filter(f => f.id.toLowerCase() === selectedFrame.id.toLowerCase());
+    const allIdFrames = frameIndex.byId.get(normalizeCanIdKey(selectedFrame.id)) ?? [];
     if (allIdFrames.length === 0) return null;
 
-    let currIdx = allIdFrames.findIndex(f => f === selectedFrame);
+    let currIdx = allIdFrames.indexOf(selectedFrame);
     if (currIdx === -1) {
-      currIdx = allIdFrames.findIndex(f => 
+      currIdx = allIdFrames.findIndex(f =>
         Math.abs(f.timestamp - selectedFrame.timestamp) < 0.0001 && f.count === selectedFrame.count
       );
     }
@@ -1152,7 +1545,7 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
       currentIndex: currIdx,
       allIdFrames
     };
-  }, [selectedFrame, frames]);
+  }, [selectedFrame, frameIndex]);
 
   const matchedDbcMsg = selectedFrame 
     ? dbcMessages.find(m => m.hexId.toLowerCase() === selectedFrame.id.toLowerCase() || m.id === selectedFrame.decimalId)

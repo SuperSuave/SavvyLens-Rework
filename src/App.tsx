@@ -116,6 +116,43 @@ export default function App() {
   const framesRef = useRef(frames);
   framesRef.current = frames;
 
+  // Live capture frame batching: hardware can deliver thousands of frames per second.
+  // Queue them and flush to React state at ~10Hz so rendering stays responsive on long captures.
+  const pendingLiveFramesRef = useRef<CANFrame[]>([]);
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bufferLimitRef = useRef(bufferLimit);
+  bufferLimitRef.current = bufferLimit;
+
+  const flushPendingLiveFrames = useCallback(() => {
+    if (flushTimerRef.current !== null) {
+      clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    const incoming = pendingLiveFramesRef.current;
+    if (incoming.length === 0) return;
+    pendingLiveFramesRef.current = [];
+
+    const limit = bufferLimitRef.current;
+    setFrames(prev => {
+      const combined = prev.length === 0 ? incoming : prev.concat(incoming);
+      if (limit > 0 && combined.length > limit) {
+        // Trim in chunks so a full-buffer copy does not happen on every flush
+        const overflow = combined.length - limit;
+        const trimCount = Math.min(combined.length, Math.max(overflow, Math.floor(limit * 0.1)));
+        return combined.slice(trimCount);
+      }
+      return combined;
+    });
+  }, []);
+
+  const scheduleLiveFrameFlush = useCallback(() => {
+    if (flushTimerRef.current !== null) return;
+    flushTimerRef.current = setTimeout(() => {
+      flushTimerRef.current = null;
+      flushPendingLiveFrames();
+    }, 100);
+  }, [flushPendingLiveFrames]);
+
   const filteredFramesRef = useRef<CANFrame[]>(frames);
   const [filteredFrameCount, setFilteredFrameCount] = useState<number>(frames.length);
 
@@ -138,6 +175,11 @@ export default function App() {
   };
 
   const handleClearFrames = () => {
+    pendingLiveFramesRef.current = [];
+    if (flushTimerRef.current !== null) {
+      clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
     lastFrameByIdRef.current.clear();
     setFrames([]);
     showToast('SavvyLens: Frame buffer cleared');
@@ -497,10 +539,10 @@ export default function App() {
     }
 
     if (bridgedFrames.length > 0) {
-      setFrames(prev => {
-        const next = [...prev, ...bridgedFrames];
-        return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
-      });
+      for (let i = 0; i < bridgedFrames.length; i++) {
+        pendingLiveFramesRef.current.push(bridgedFrames[i]);
+      }
+      scheduleLiveFrameFlush();
       setBridgeRules(prev =>
         prev.map(rule => {
           const inc = forwardedCounts.get(rule.id);
@@ -508,7 +550,7 @@ export default function App() {
         })
       );
     }
-  }, [bufferLimit]);
+  }, [bufferLimit, scheduleLiveFrameFlush]);
 
   const forwardFrameThroughBridgeRef = useRef(forwardFrameThroughBridge);
   forwardFrameThroughBridgeRef.current = forwardFrameThroughBridge;
@@ -518,6 +560,7 @@ export default function App() {
     const streamers = activeStreamersRef.current;
 
     if (!isCapturing) {
+      flushPendingLiveFrames();
       streamers.forEach(s => s.stop());
       streamers.clear();
       return;
@@ -570,10 +613,8 @@ export default function App() {
           lastFrameByIdRef.current.set(lookupKey, enhancedFrame);
           frameCountWindowRef.current.count += 1;
 
-          setFrames(prev => {
-            const next = [...prev, enhancedFrame];
-            return bufferLimit > 0 && next.length > bufferLimit ? next.slice(next.length - bufferLimit) : next;
-          });
+          pendingLiveFramesRef.current.push(enhancedFrame);
+          scheduleLiveFrameFlush();
 
           evaluateFrameForTriggersRef.current(enhancedFrame);
           forwardFrameThroughBridgeRef.current(enhancedFrame);
@@ -590,12 +631,17 @@ export default function App() {
     return () => {
       // Stop streamers on unmount or when capture stops via dependency cleanup
     };
-  }, [isCapturing, bufferLimit, connections]);
+  }, [isCapturing, bufferLimit, connections, flushPendingLiveFrames, scheduleLiveFrameFlush]);
 
   // Ensure all streamers stop cleanly on component unmount
   useEffect(() => {
     const streamers = activeStreamersRef.current;
     return () => {
+      if (flushTimerRef.current !== null) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      pendingLiveFramesRef.current = [];
       streamers.forEach(s => s.stop());
       streamers.clear();
     };

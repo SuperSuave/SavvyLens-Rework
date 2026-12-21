@@ -139,6 +139,8 @@ export interface BehaviorAnalysisResult {
     repeatBursts: number;
     autoMaskedIdCount: number;
   };
+  /** Earliest frame index whose annotation changed on an incremental update. */
+  changedFromIndex?: number;
 }
 
 export const DEFAULT_BEHAVIOR_FILTER_CONFIG: BehaviorFilterConfig = {
@@ -568,7 +570,7 @@ function matchTransitionByte(prevVal: number, currVal: number, from: number | nu
   return prevVal === from && currVal === to;
 }
 
-function evaluateScopedRule(
+export function evaluateScopedRule(
   rule: ScopedByteRule,
   frame: CANFrame,
   prevFrame: CANFrame | undefined,
@@ -631,7 +633,7 @@ function evaluateScopedRule(
   return { matched: true, matchedBytes, matchedTransitionBytes };
 }
 
-function evaluatePayloadPatternRule(
+export function evaluatePayloadPatternRule(
   rule: PayloadPatternRule,
   frame: CANFrame
 ): { matched: boolean; matchedBytes: number[] } {
@@ -671,7 +673,7 @@ function computeMedian(sortedValues: number[]): number {
   return n % 2 === 1 ? sortedValues[mid] : (sortedValues[mid - 1] + sortedValues[mid]) / 2;
 }
 
-function computeMedianAndMad(values: number[]): { median: number; mad: number } {
+export function computeMedianAndMad(values: number[]): { median: number; mad: number } {
   if (values.length === 0) return { median: 0, mad: 0 };
   const sorted = [...values].sort((a, b) => a - b);
   const median = computeMedian(sorted);
@@ -680,7 +682,7 @@ function computeMedianAndMad(values: number[]): { median: number; mad: number } 
   return { median, mad };
 }
 
-function buildMaskedPayloadKey(data: number[], ignoredMask: Set<number>): string {
+export function buildMaskedPayloadKey(data: number[], ignoredMask: Set<number>): string {
   const parts: string[] = new Array(data.length);
   for (let i = 0; i < data.length; i++) {
     parts[i] = ignoredMask.has(i) ? '*' : data[i].toString(16);
@@ -688,10 +690,10 @@ function buildMaskedPayloadKey(data: number[], ignoredMask: Set<number>): string
   return parts.join(',');
 }
 
-const MIN_CHURN_FRAMES = 6;
-const CHURN_THRESHOLD = 0.8;
-const CADENCE_WINDOW_SIZE = 12;
-const CADENCE_MIN_SAMPLES = 4;
+export const MIN_CHURN_FRAMES = 6;
+export const CHURN_THRESHOLD = 0.8;
+export const CADENCE_WINDOW_SIZE = 12;
+export const CADENCE_MIN_SAMPLES = 4;
 
 /**
  * Single-pass O(N) per-(bus, ID) sequential behavior analyzer.
