@@ -4,7 +4,6 @@ import {
   GitBranch, GitCompare, Bookmark, Network, ChevronLeft, ChevronRight, Activity, Wifi, Film, Smartphone
 } from 'lucide-react';
 import { Button } from '@heroui/react';
-import { SavvyLensLogo } from './SavvyLensLogo';
 
 interface NavigationRailProps {
   activeTab: string;
@@ -69,20 +68,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         isCollapsed ? 'w-16 p-2' : 'w-64 p-3'
       }`}
     >
-      {/* Top Header & Collapse Toggle */}
-      <div className={`mb-2 flex items-center border-b border-separator pb-2 ${isCollapsed ? 'flex-col gap-2' : 'justify-between px-1'}`}>
-        {!isCollapsed ? (
-          <div className="flex items-center gap-2">
-            <SavvyLensLogo size={22} />
-            <span className="text-xs font-semibold tracking-wide text-muted">
-              Modules
-            </span>
-          </div>
-        ) : (
-          <div className="flex justify-center py-1">
-            <SavvyLensLogo size={24} />
-          </div>
-        )}
+      {/* Collapse Toggle */}
+      <div className={`mb-1 flex items-center ${isCollapsed ? 'justify-center' : 'justify-end'}`}>
         <span title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="inline-flex">
           <Button
             id="collapse-sidebar-toggle-btn"
