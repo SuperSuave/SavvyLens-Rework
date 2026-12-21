@@ -5,9 +5,9 @@ import {
   BrainCircuit, GitMerge, Clock, Activity, Info, ListFilter, Check, X,
   Radio, Gauge, Hash, RefreshCw, History, ChevronLeft, ChevronRight,
   Pause, Table as TableIcon, Layers, ArrowRight, Maximize2, Minimize2, ChevronsUp, ChevronsDown,
-  PanelLeftOpen, PanelLeftClose, Repeat
+  Repeat
 } from 'lucide-react';
-import { Button, Card, Chip, Disclosure, Input, Label, ListBox, Select, TextField } from '@heroui/react';
+import { Button, Card, Chip, Input, Label, ListBox, Modal, Select, TextField } from '@heroui/react';
 import { CANFrame, DBCMessage, CANMessageTrigger } from '../types';
 import { 
   analyzeFrameSignals, 
@@ -317,10 +317,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [selectedBusFilter, setSelectedBusFilter] = useState<'all' | number>('all');
   const [highlightChanges, setHighlightChanges] = useState(true);
-  const [isFilterSidebarOpen, setIsFilterSidebarOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1100 : true
-  );
-  const [isQuickFiltersOpen, setIsQuickFiltersOpen] = useState(false);
+  const [isFiltersModalOpen, setIsFiltersModalOpen] = useState(false);
+  const [filtersModalTab, setFiltersModalTab] = useState<'quick' | 'rules'>('quick');
   const [traceColumns, setTraceColumns] = useState<Record<TraceColumnId, boolean>>(() =>
     loadColumnPrefs(TRACE_COLUMN_STORAGE_KEY, DEFAULT_TRACE_COLUMNS)
   );
@@ -650,7 +648,8 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
         ruleText: prev.ruleMode === 'include' ? appendFilterRule(prev.ruleText, rule) : rule,
         ruleMode: 'include',
       }));
-      setIsFilterSidebarOpen(true);
+      setFiltersModalTab('rules');
+      setIsFiltersModalOpen(true);
       onNotify?.(`Showing all unmasked bytes transitioning ${rule}`);
     },
     [onNotify]
@@ -1193,12 +1192,11 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
     ? TRACE_COLUMNS.some(col => traceColumns[col.id] !== DEFAULT_TRACE_COLUMNS[col.id])
     : SNIFFER_COLUMNS.some(col => snifferColumns[col.id] !== DEFAULT_SNIFFER_COLUMNS[col.id]);
 
-  const hasActiveQuickFilter =
-    filterMode !== 'all' ||
-    behaviorConfig.cadence.mode !== 'off' ||
-    behaviorConfig.burst.mode !== 'off' ||
-    hasColumnChanges ||
-    notchedBitsMap.size > 0;
+  const totalActiveFilterCount =
+    activeSidebarFilterCount +
+    (filterMode !== 'all' ? 1 : 0) +
+    (hasColumnChanges ? 1 : 0) +
+    (notchedBitsMap.size > 0 ? 1 : 0);
 
   const quickFilterButtonClass = (isActive: boolean) =>
     `h-7 min-h-0 gap-1 whitespace-nowrap px-2.5 text-xs font-medium ${
@@ -1220,54 +1218,32 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
 
   return (
     <div className="flex-1 flex overflow-hidden bg-background text-foreground font-sans relative">
-      {/* Slide-over Filter & Behavior Detector Panel (overlays the table instead of squeezing it) */}
-      {isFilterSidebarOpen && (
-        <div className="absolute inset-y-0 left-0 z-30 flex shadow-2xl">
-          <FilterSidebarPanel
-            config={behaviorConfig}
-            onChangeConfig={setBehaviorConfig}
-            analysis={behaviorAnalysis}
-            discoveredIds={discoveredIds}
-            onClose={() => setIsFilterSidebarOpen(false)}
-            onNotify={onNotify}
-          />
-        </div>
-      )}
-
       <div className="flex-1 flex flex-col min-w-0">
         {/* SavvyLens Enhanced Toolbar */}
-        <Disclosure
-          isExpanded={isQuickFiltersOpen}
-          onExpandedChange={setIsQuickFiltersOpen}
-          className="bg-surface border-b border-border select-none"
-        >
+        <div className="bg-surface border-b border-border select-none">
           <div className="p-3 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-[240px]">
+          <div className="flex items-center gap-2 flex-1 min-w-[180px]">
             <span
-              title={isFilterSidebarOpen ? 'Collapse Filters & Detectors sidebar' : 'Open Filters & Detectors sidebar'}
+              title="Open filters: quick filters, rules, detectors, and CAN ID filters"
               className="inline-flex shrink-0"
             >
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
-                onPress={() => setIsFilterSidebarOpen(prev => !prev)}
+                onPress={() => setIsFiltersModalOpen(true)}
                 className={`h-8 gap-1.5 whitespace-nowrap border text-xs font-semibold ${
-                  isFilterSidebarOpen || activeSidebarFilterCount > 0
+                  totalActiveFilterCount > 0
                     ? 'border-accent/50 bg-accent-soft text-accent hover:bg-accent-soft-hover'
                     : 'border-border bg-surface-secondary text-foreground/85 hover:text-foreground'
                 }`}
               >
-                {isFilterSidebarOpen ? (
-                  <PanelLeftClose className="size-3.5" />
-                ) : (
-                  <PanelLeftOpen className="size-3.5" />
-                )}
+                <SlidersHorizontal className="size-3.5" />
                 <span>Filters</span>
-                {activeSidebarFilterCount > 0 && (
+                {totalActiveFilterCount > 0 && (
                   <span className="font-mono tabular-nums text-xs">
-                    ({activeSidebarFilterCount})
+                    ({totalActiveFilterCount})
                   </span>
                 )}
               </Button>
@@ -1314,28 +1290,6 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                 </Chip.Label>
               </Chip>
             )}
-            <Disclosure.Heading className="shrink-0">
-              <Button
-                type="button"
-                slot="trigger"
-                size="sm"
-                variant="ghost"
-                className={`h-8 gap-1.5 whitespace-nowrap border text-xs font-semibold ${
-                  isQuickFiltersOpen || hasActiveQuickFilter
-                    ? 'border-accent/50 bg-accent-soft text-accent hover:bg-accent-soft-hover'
-                    : 'border-border bg-surface-secondary text-foreground/85 hover:text-foreground'
-                }`}
-              >
-                <SlidersHorizontal className="size-3.5" />
-                <span>Quick Filters</span>
-                {filterMode !== 'all' && (
-                  <span className="rounded bg-accent/20 px-1.5 py-0.5 font-mono text-xs font-semibold">
-                    {QUICK_FILTER_LABELS[filterMode]}
-                  </span>
-                )}
-                <Disclosure.Indicator />
-              </Button>
-            </Disclosure.Heading>
             {/* View Mode Switcher: Trace Stream on left (default), Sniffer (Grouped) on right */}
             <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1">
               <span
@@ -1397,8 +1351,71 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
             </div>
           </div>
 
-          <Disclosure.Content>
-            <Disclosure.Body className="p-0">
+      <Modal.Backdrop isOpen={isFiltersModalOpen} onOpenChange={setIsFiltersModalOpen} variant="blur">
+        <Modal.Container size="lg">
+          <Modal.Dialog
+            className={`flex w-[min(920px,94vw)] max-w-[920px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[920px] ${
+              filtersModalTab === 'rules' ? 'h-[min(82vh,720px)]' : 'h-auto max-h-[min(82vh,720px)]'
+            }`}
+          >
+            <Modal.CloseTrigger />
+            <Modal.Header className="gap-1 border-b border-separator px-4 py-3">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="size-4 text-accent" />
+                <Modal.Heading>Filters</Modal.Heading>
+                {totalActiveFilterCount > 0 && (
+                  <Chip size="sm" variant="soft" color="accent">
+                    <Chip.Label className="font-mono">{totalActiveFilterCount} active</Chip.Label>
+                  </Chip>
+                )}
+              </div>
+              <p className="text-xs text-muted">
+                Quick filters for the frame list, plus message rules, behavior detectors, and CAN ID filters.
+              </p>
+            </Modal.Header>
+            <div className="flex shrink-0 items-center gap-1 border-b border-separator bg-surface px-4 py-2.5">
+              <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setFiltersModalTab('quick')}
+                  className={`h-7 min-h-0 gap-1.5 px-2.5 text-xs font-semibold ${
+                    filtersModalTab === 'quick'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <SlidersHorizontal className="size-3.5" />
+                  <span>Quick Filters</span>
+                  {filterMode !== 'all' && (
+                    <span className="font-mono text-[10px] font-semibold opacity-80">
+                      {QUICK_FILTER_LABELS[filterMode]}
+                    </span>
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setFiltersModalTab('rules')}
+                  className={`h-7 min-h-0 gap-1.5 px-2.5 text-xs font-semibold ${
+                    filtersModalTab === 'rules'
+                      ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <ListFilter className="size-3.5" />
+                  <span>Rules &amp; Detectors</span>
+                  {activeSidebarFilterCount > 0 && (
+                    <span className="font-mono text-[10px] font-semibold opacity-80">
+                      ({activeSidebarFilterCount})
+                    </span>
+                  )}
+                </Button>
+              </div>
+            </div>
+            <Modal.Body className="m-0 flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+              {filtersModalTab === 'quick' ? (
+                <div className="flex-1 overflow-y-auto p-4">
               <div className="rounded-lg border border-border bg-background/70 p-3">
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   <div className="flex flex-col gap-1.5">
@@ -1694,10 +1711,24 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
                   )}
                 </div>
               </div>
-            </Disclosure.Body>
-          </Disclosure.Content>
+                </div>
+              ) : (
+                <FilterSidebarPanel
+                  embedded
+                  config={behaviorConfig}
+                  onChangeConfig={setBehaviorConfig}
+                  analysis={behaviorAnalysis}
+                  discoveredIds={discoveredIds}
+                  onClose={() => setIsFiltersModalOpen(false)}
+                  onNotify={onNotify}
+                />
+              )}
+            </Modal.Body>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
           </div>
-        </Disclosure>
+        </div>
 
         {/* Mode-Specific Action Bar (Sorting, Auto-scroll) */}
         <div className="px-3 py-1.5 bg-surface border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">

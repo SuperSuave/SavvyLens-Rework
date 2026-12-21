@@ -40,6 +40,7 @@ interface FilterSidebarPanelProps {
   discoveredIds: DiscoveredCanIdItem[];
   onClose: () => void;
   onNotify?: (message: string) => void;
+  embedded?: boolean;
 }
 
 const DETECTOR_MODES: { id: DetectorMode; label: string }[] = [
@@ -86,6 +87,7 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
   discoveredIds,
   onClose,
   onNotify,
+  embedded = false,
 }) => {
   const [draftRuleText, setDraftRuleText] = useState(config.ruleText);
   const [showSyntaxHelp, setShowSyntaxHelp] = useState(false);
@@ -283,14 +285,20 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
   return (
     <aside
       aria-label="Message and Behavior Filters"
-      className="flex w-[320px] shrink-0 flex-col overflow-hidden border-r border-border bg-surface text-foreground select-none"
+      className={
+        embedded
+          ? 'flex h-full w-full min-h-0 flex-col overflow-hidden bg-surface text-foreground select-none'
+          : 'flex w-[320px] shrink-0 flex-col overflow-hidden border-r border-border bg-surface text-foreground select-none'
+      }
     >
       {/* Sidebar Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-separator px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Filter className="size-4 shrink-0 text-accent" />
-          <h2 className="truncate text-sm font-semibold text-foreground">Filters &amp; Detectors</h2>
-        </div>
+      <div className={`flex items-center gap-2 border-b border-separator px-4 py-3 ${embedded ? 'justify-end' : 'justify-between'}`}>
+        {!embedded && (
+          <div className="flex min-w-0 items-center gap-2">
+            <Filter className="size-4 shrink-0 text-accent" />
+            <h2 className="truncate text-sm font-semibold text-foreground">Filters &amp; Detectors</h2>
+          </div>
+        )}
 
         <div className="flex shrink-0 items-center gap-1">
           <input
@@ -322,11 +330,13 @@ export const FilterSidebarPanel: React.FC<FilterSidebarPanelProps> = ({
               <Download className="size-3.5" />
             </Button>
           </span>
-          <span title="Collapse filter panel" className="inline-flex">
-            <Button isIconOnly size="sm" variant="ghost" aria-label="Collapse filter panel" onPress={onClose}>
-              <X className="size-3.5" />
-            </Button>
-          </span>
+          {!embedded && (
+            <span title="Collapse filter panel" className="inline-flex">
+              <Button isIconOnly size="sm" variant="ghost" aria-label="Collapse filter panel" onPress={onClose}>
+                <X className="size-3.5" />
+              </Button>
+            </span>
+          )}
         </div>
       </div>
 
