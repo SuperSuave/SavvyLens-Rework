@@ -51,6 +51,7 @@ const INITIAL_BRIDGE_RULES: BridgeRule[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('sniffer');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [frames, setFrames] = useState<CANFrame[]>(() => generateInitialCANFrames());
   const [connections, setConnections] = useState<ConnectionConfig[]>(INITIAL_CONNECTIONS);
   const [dbcMessages, setDbcMessages] = useState<DBCMessage[]>(INITIAL_DBC_MESSAGES);
@@ -944,6 +945,8 @@ export default function App() {
         bufferLimit={bufferLimit}
         onBufferLimitChange={setBufferLimit}
         messageRate={messageRate}
+        isSidebarCollapsed={isSidebarCollapsed}
+        onToggleSidebar={() => setIsSidebarCollapsed(prev => !prev)}
       />
       )}
 
@@ -960,7 +963,11 @@ export default function App() {
 
       <div className="flex flex-1 overflow-hidden">
         {activeTab !== 'mobile-companion' && (
-          <NavigationRail activeTab={activeTab} setActiveTab={setActiveTab} />
+          <NavigationRail
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            isCollapsed={isSidebarCollapsed}
+          />
         )}
 
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden">

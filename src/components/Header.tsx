@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, ChevronDown, Copy, Download, Minus, Pause, Play, Smartphone, Square, Trash2, Upload, X } from 'lucide-react';
+import { Activity, ChevronDown, Copy, Download, Minus, PanelLeftClose, PanelLeftOpen, Pause, Play, Smartphone, Square, Trash2, Upload, X } from 'lucide-react';
 import { Button, Chip, Dropdown, Label, ListBox, Select } from '@heroui/react';
 import { SavvyLensLogo } from './SavvyLensLogo';
 
@@ -17,6 +17,8 @@ interface HeaderProps {
   bufferLimit?: number;
   onBufferLimitChange?: (limit: number) => void;
   messageRate?: number;
+  isSidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 interface ElectronWindowAPI {
@@ -54,7 +56,9 @@ export const Header: React.FC<HeaderProps> = ({
   frameCount,
   bufferLimit = 50000,
   onBufferLimitChange,
-  messageRate = 0
+  messageRate = 0,
+  isSidebarCollapsed = false,
+  onToggleSidebar
 }) => {
   const filteredCount = filteredFrameCount ?? frameCount;
   const electronApi = getElectronWindowApi();
@@ -86,6 +90,20 @@ export const Header: React.FC<HeaderProps> = ({
       style={hasWindowControls ? { paddingRight: 140 } : undefined}
     >
       <div className="flex shrink-0 items-center gap-2.5">
+        {onToggleSidebar && (
+          <span title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="app-no-drag inline-flex">
+            <Button
+              id="collapse-sidebar-toggle-btn"
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onPress={onToggleSidebar}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            </Button>
+          </span>
+        )}
         <SavvyLensLogo size={32} />
         <div>
           <div className="flex items-center gap-2">

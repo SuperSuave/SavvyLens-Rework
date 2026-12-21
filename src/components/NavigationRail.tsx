@@ -1,22 +1,21 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Layers, Database, LineChart, Send, Code, Shield, Zap,
-  GitBranch, GitCompare, Bookmark, Network, ChevronLeft, ChevronRight, Activity, Wifi, Film, Smartphone
+  GitBranch, GitCompare, Bookmark, Network, Activity, Wifi, Film, Smartphone
 } from 'lucide-react';
 import { Button } from '@heroui/react';
 
 interface NavigationRailProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  defaultCollapsed?: boolean;
+  isCollapsed: boolean;
 }
 
 export const NavigationRail: React.FC<NavigationRailProps> = ({
   activeTab,
   setActiveTab,
-  defaultCollapsed = false
+  isCollapsed
 }) => {
-  const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
 
   const groups = [
     {
@@ -68,22 +67,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         isCollapsed ? 'w-16 p-2' : 'w-64 p-3'
       }`}
     >
-      {/* Collapse Toggle */}
-      <div className={`mb-1 flex items-center ${isCollapsed ? 'justify-center' : 'justify-end'}`}>
-        <span title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="inline-flex">
-          <Button
-            id="collapse-sidebar-toggle-btn"
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            onPress={() => setIsCollapsed(!isCollapsed)}
-          >
-            {isCollapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
-          </Button>
-        </span>
-      </div>
-
       {/* Nav items list */}
       <div className="space-y-3">
         {groups.map((group, groupIdx) => (
