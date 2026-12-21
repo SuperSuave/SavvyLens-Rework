@@ -1711,58 +1711,6 @@ export const LiveSnifferView: React.FC<LiveSnifferViewProps> = ({
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3 gap-y-1.5">
-                {/* Trace Stream Smart Sort Controls */}
-                <div className="flex items-center gap-1.5">
-                  <span className="shrink-0 whitespace-nowrap font-medium text-muted">Sort by:</span>
-                  <Select
-                    key="trace-sort"
-                    aria-label="Sort trace rows"
-                    className="w-56"
-                    value={traceSortBy}
-                    onChange={(key) => {
-                      if (key === null) return;
-                      setTraceSortBy(key as any);
-                      if (key !== 'time') setAutoScroll(false);
-                    }}
-                  >
-                    <Select.Trigger className="h-7 min-h-0 px-2 font-mono text-xs">
-                      <Select.Value />
-                      <Select.Indicator className="size-3" />
-                    </Select.Trigger>
-                    <Select.Popover>
-                      <ListBox>
-                        <ListBox.Item id="time" textValue="Timestamp (Arrival Order)">Timestamp (Arrival Order)<ListBox.ItemIndicator /></ListBox.Item>
-                        <ListBox.Item id="id" textValue="CAN ID (Hex)">CAN ID (Hex)<ListBox.ItemIndicator /></ListBox.Item>
-                        <ListBox.Item id="bus" textValue="Bus Channel">Bus Channel<ListBox.ItemIndicator /></ListBox.Item>
-                        <ListBox.Item id="dlc" textValue="DLC Length">DLC Length<ListBox.ItemIndicator /></ListBox.Item>
-                        <ListBox.Item id="name" textValue="Message Name">Message Name<ListBox.ItemIndicator /></ListBox.Item>
-                        <ListBox.Item id="period" textValue="Period (Delta)">Period (Delta)<ListBox.ItemIndicator /></ListBox.Item>
-                        <ListBox.Item id="count" textValue="Message Count">Message Count<ListBox.ItemIndicator /></ListBox.Item>
-                      </ListBox>
-                    </Select.Popover>
-                  </Select>
-                  <span
-                    title={traceSortAsc ? 'Ascending (Click for Descending)' : 'Descending (Click for Ascending)'}
-                    className="inline-flex"
-                  >
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="secondary"
-                      aria-label={traceSortAsc ? 'Sort ascending' : 'Sort descending'}
-                      onPress={() => {
-                        setTraceSortAsc(!traceSortAsc);
-                        setAutoScroll(false);
-                      }}
-                      className="size-7 min-h-0 min-w-0 font-mono text-xs"
-                    >
-                      {traceSortAsc ? '▲' : '▼'}
-                    </Button>
-                  </span>
-                </div>
-
-                <div className="hidden h-4 w-px bg-border sm:block" />
-
                 <div className="flex items-center gap-2">
                   <span
                     title={autoScroll ? 'Streaming live (Click to pause follow)' : 'Auto-scroll paused (Click to follow live)'}
