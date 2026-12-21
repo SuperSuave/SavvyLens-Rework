@@ -232,7 +232,7 @@ export const NetworkDeviceDetector: React.FC<NetworkDeviceDetectorProps> = ({
   });
 
   return (
-    <div className={`flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-foreground ${compact ? '' : ''}`}>
+    <div className={`flex flex-col overflow-hidden rounded-3xl border border-border bg-surface text-foreground ${compact ? '' : ''}`}>
       {/* Top Banner & Title */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator bg-surface-secondary p-4">
         <div className="flex items-center gap-3">
