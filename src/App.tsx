@@ -37,6 +37,7 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [canTriggers, setCanTriggers] = useState<CANMessageTrigger[]>(INITIAL_CAN_TRIGGERS);
   const [snifferFilterTerm, setSnifferFilterTerm] = useState('');
+  const [snifferUniqueIdCount, setSnifferUniqueIdCount] = useState<number | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isConnModalOpen, setIsConnModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -740,6 +741,7 @@ export default function App() {
         onExportFilteredLogs={() => handleExportFilteredLogs()}
         filteredFrameCount={filteredFrameCount}
         onImportLogs={handleImportLogs}
+        onClearFrames={handleClearFrames}
         frameCount={frames.length}
         bufferLimit={bufferLimit}
         onBufferLimitChange={setBufferLimit}
@@ -783,7 +785,6 @@ export default function App() {
           {activeTab === 'sniffer' && (
             <LiveSnifferView
               frames={frames}
-              onClearFrames={handleClearFrames}
               dbcMessages={dbcMessages}
               onSendCustomFrame={handleSendCustomFrame}
               onQuickBookmark={() => handleCreateBookmark(undefined, undefined, 'Shortcut')}
@@ -817,7 +818,7 @@ export default function App() {
               isPlaybackActive={isPlaybackActive}
               playbackTime={playbackTime}
               onFilteredFramesChange={handleFilteredFramesChange}
-              onExportFilteredLogs={handleExportFilteredLogs}
+              onUniqueIdCountChange={setSnifferUniqueIdCount}
               onNotify={showToast}
             />
           )}
@@ -891,6 +892,7 @@ export default function App() {
           if (val) setIsPlaybackActive(false);
         }}
         frameCount={frames.length}
+        uniqueIdCount={activeTab === 'sniffer' ? snifferUniqueIdCount ?? undefined : undefined}
         frames={frames}
         playbackTime={playbackTime}
         setPlaybackTime={setPlaybackTime}

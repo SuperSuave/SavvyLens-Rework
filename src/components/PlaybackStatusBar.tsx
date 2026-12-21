@@ -9,6 +9,7 @@ interface PlaybackStatusBarProps {
   isCapturing: boolean;
   setIsCapturing: (val: boolean) => void;
   frameCount: number;
+  uniqueIdCount?: number;
   frames?: CANFrame[];
   playbackTime?: number;
   setPlaybackTime?: (val: number | ((prev: number) => number)) => void;
@@ -26,6 +27,7 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
   isCapturing,
   setIsCapturing,
   frameCount,
+  uniqueIdCount,
   frames = [],
   playbackTime = 0,
   setPlaybackTime,
@@ -78,8 +80,13 @@ export const PlaybackStatusBar: React.FC<PlaybackStatusBarProps> = ({
           </span>
         </div>
         <span className="h-4 w-px bg-border" />
-        <div className="font-mono text-muted">
+        <div className="whitespace-nowrap font-mono text-muted">
           Frames: <span className="font-medium text-foreground">{frameCount.toLocaleString()}</span>
+          {uniqueIdCount !== undefined && (
+            <>
+              {' · '}IDs: <span className="font-medium text-foreground">{uniqueIdCount.toLocaleString()}</span>
+            </>
+          )}
         </div>
       </div>
 

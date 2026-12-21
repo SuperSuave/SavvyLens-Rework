@@ -77,4 +77,57 @@
     --link: var(--accent);
     --focus: var(--accent);
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /*
+   * Column visibility for the Live Sniffer tables.
+   * Column order is defined in LiveSnifferView.tsx (TRACE_COLUMNS / SNIFFER_COLUMNS);
+   * c1..cN map to the positional column index of each table.
+   */
+  .col-table[data-hide-cols~="c1"] > thead > tr > th:nth-child(1),
+  .col-table[data-hide-cols~="c1"] > tbody > tr > td:nth-child(1):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c2"] > thead > tr > th:nth-child(2),
+  .col-table[data-hide-cols~="c2"] > tbody > tr > td:nth-child(2):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c3"] > thead > tr > th:nth-child(3),
+  .col-table[data-hide-cols~="c3"] > tbody > tr > td:nth-child(3):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c4"] > thead > tr > th:nth-child(4),
+  .col-table[data-hide-cols~="c4"] > tbody > tr > td:nth-child(4):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c5"] > thead > tr > th:nth-child(5),
+  .col-table[data-hide-cols~="c5"] > tbody > tr > td:nth-child(5):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c6"] > thead > tr > th:nth-child(6),
+  .col-table[data-hide-cols~="c6"] > tbody > tr > td:nth-child(6):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c7"] > thead > tr > th:nth-child(7),
+  .col-table[data-hide-cols~="c7"] > tbody > tr > td:nth-child(7):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c8"] > thead > tr > th:nth-child(8),
+  .col-table[data-hide-cols~="c8"] > tbody > tr > td:nth-child(8):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c9"] > thead > tr > th:nth-child(9),
+  .col-table[data-hide-cols~="c9"] > tbody > tr > td:nth-child(9):not([colspan]) { display: none; }
+  .col-table[data-hide-cols~="c10"] > thead > tr > th:nth-child(10),
+  .col-table[data-hide-cols~="c10"] > tbody > tr > td:nth-child(10):not([colspan]) { display: none; }
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Download, Upload, Play, Pause, Cpu, Smartphone } from 'lucide-react';
+import { Activity, Download, Upload, Play, Pause, Cpu, Smartphone, Trash2 } from 'lucide-react';
 import { Button, Chip, ListBox, Select } from '@heroui/react';
 import { ConnectionConfig } from '../types';
 import { SavvyLensLogo } from './SavvyLensLogo';
@@ -16,6 +16,7 @@ interface HeaderProps {
   onExportFilteredLogs?: () => void;
   filteredFrameCount?: number;
   onImportLogs: () => void;
+  onClearFrames?: () => void;
   frameCount: number;
   bufferLimit?: number;
   onBufferLimitChange?: (limit: number) => void;
@@ -42,6 +43,7 @@ export const Header: React.FC<HeaderProps> = ({
   onExportFilteredLogs,
   filteredFrameCount,
   onImportLogs,
+  onClearFrames,
   frameCount,
   bufferLimit = 50000,
   onBufferLimitChange,
@@ -204,6 +206,20 @@ export const Header: React.FC<HeaderProps> = ({
             Import
           </Button>
         </span>
+
+        {onClearFrames && (
+          <span title="Clear sniffer frame buffer" className="inline-flex">
+            <Button
+              id="header-clear-button"
+              size="sm"
+              variant="secondary"
+              onPress={onClearFrames}
+            >
+              <Trash2 className="size-3.5 text-danger" />
+              <span className="hidden sm:inline">Clear</span>
+            </Button>
+          </span>
+        )}
 
         {activeTab === 'mobile-companion' ? (
           <span title="Exit Mobile View / Return to Desktop" className="inline-flex">
