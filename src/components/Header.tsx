@@ -1,6 +1,6 @@
 import React from 'react';
-import { Activity, Download, Upload, Play, Pause, Cpu, Smartphone, Trash2 } from 'lucide-react';
-import { Button, Chip, ListBox, Select } from '@heroui/react';
+import { Activity, ChevronDown, Download, Upload, Play, Pause, Cpu, Smartphone, Trash2 } from 'lucide-react';
+import { Button, Chip, Dropdown, Label, ListBox, Select } from '@heroui/react';
 import { ConnectionConfig } from '../types';
 import { SavvyLensLogo } from './SavvyLensLogo';
 import { formatBitrate } from '../utils/canFd';
@@ -61,6 +61,7 @@ export const Header: React.FC<HeaderProps> = ({
   const primaryLabel = connectedConns.length > 1
     ? `${connectedConns.length} Interfaces`
     : (activeConn?.name || 'No Connection');
+  const filteredCount = filteredFrameCount ?? frameCount;
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3.5 py-2 text-foreground select-none">
@@ -118,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       <div className="flex flex-wrap items-center gap-2">
         {/* Performance & Frame Buffer Indicator */}
-        <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-xs">
+        <div className="flex h-8 min-w-28 items-center gap-2 rounded-lg border border-border bg-background px-2.5 font-mono text-xs">
           <Activity className="size-3.5 shrink-0 text-accent" />
           <span>
             <strong className="font-semibold text-foreground">{frameCount.toLocaleString()}</strong>
@@ -144,7 +145,7 @@ export const Header: React.FC<HeaderProps> = ({
                 if (key !== null) onBufferLimitChange(Number(key));
               }}
             >
-              <Select.Trigger className="h-8 min-h-8 px-2 font-mono text-xs">
+              <Select.Trigger className="h-8 min-h-8 rounded-lg px-2.5 font-mono text-xs">
                 <Select.Value />
                 <Select.Indicator className="size-3.5" />
               </Select.Trigger>
@@ -176,43 +177,37 @@ export const Header: React.FC<HeaderProps> = ({
           </Button>
         </span>
 
-        <span
-          title={`Export all ${frameCount.toLocaleString()} captured CAN frames to SavvyCAN CSV`}
-          className="inline-flex"
-        >
+        <span title="Export captured CAN frames to SavvyCAN CSV" className="inline-flex">
+        <Dropdown>
           <Button
             id="header-export-button"
             size="sm"
             variant="secondary"
-            onPress={onExportLogs}
           >
             <Download className="size-3.5" />
-            <span className="hidden sm:inline">Export All</span>
+            Export
+            <ChevronDown className="size-3.5 opacity-70" />
           </Button>
-        </span>
-
-        {onExportFilteredLogs && (
-          <span
-            title={`Export ${(filteredFrameCount ?? frameCount).toLocaleString()} currently filtered CAN frames to SavvyCAN CSV`}
-            className="inline-flex"
-          >
-            <Button
-              id="header-export-filtered-button"
-              size="sm"
-              variant="secondary"
-              isDisabled={filteredFrameCount === 0}
-              onPress={onExportFilteredLogs}
+          <Dropdown.Popover>
+            <Dropdown.Menu
+              disabledKeys={filteredCount === 0 ? ['filtered'] : []}
+              onAction={(key) => {
+                if (key === 'all') onExportLogs();
+                else if (key === 'filtered') onExportFilteredLogs?.();
+              }}
             >
-              <Download className="size-3.5" />
-              <span className="hidden md:inline">
-                Export Filtered
-                {filteredFrameCount !== undefined && filteredFrameCount !== frameCount
-                  ? ` (${filteredFrameCount.toLocaleString()})`
-                  : ''}
-              </span>
-            </Button>
-          </span>
-        )}
+              <Dropdown.Item id="all" textValue={`Export All (${frameCount.toLocaleString()})`}>
+                <Label>Export All ({frameCount.toLocaleString()})</Label>
+              </Dropdown.Item>
+              {onExportFilteredLogs && (
+                <Dropdown.Item id="filtered" textValue={`Export Filtered (${filteredCount.toLocaleString()})`}>
+                  <Label>Export Filtered ({filteredCount.toLocaleString()})</Label>
+                </Dropdown.Item>
+              )}
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown>
+        </span>
 
         <span
           title="Import CAN Trace Logs (.csv, .trc, .log, .asc) or DBC Database"

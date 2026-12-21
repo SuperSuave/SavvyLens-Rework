@@ -131,3 +131,22 @@
   .col-table[data-hide-cols~="c10"] > thead > tr > th:nth-child(10),
   .col-table[data-hide-cols~="c10"] > tbody > tr > td:nth-child(10):not([colspan]) { display: none; }
 }
+
+@layer components {
+  /*
+   * HeroUI Select quirks:
+   * - the trigger does not center its children vertically and adds vertical padding
+   * - the value span forces text-sm at sm+ instead of the trigger's font size
+   * Keep the trigger text vertically centered and sized by its own class.
+   */
+  .select__trigger {
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .select__value {
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
